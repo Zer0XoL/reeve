@@ -206,18 +206,8 @@ pub async fn run(c: &Client, cmd: Channel, json: bool) -> anyhow::Result<i32> {
     match cmd {
         Channel::Send { to, item, kind, answer, session, body, idempotency_key } => {
             let here = herdr::here().await;
-            // An answer goes to the sender of what it answers.
-            let to = match (to, answer) {
-                (Some(to), _) => to,
-                (None, Some(id)) => match c.get::<ChannelThreadDto>(&format!("/channel/threads/{id}")).await? {
-                    Outcome::Ok(t) => match t.messages.iter().find(|m| m.id == id) {
-                        Some(m) => m.from.clone(),
-                        None => return Ok(finish(refuse::<()>("no such message"), json, |_| String::new())),
-                    },
-                    other => return Ok(finish(other, json, |_| String::new())),
-                },
-                (None, None) => unreachable!("clap requires --to without --answer"),
-            };
+            // An answer goes to the sender of what it answers; the server decides that, not the body.
+            let to = to.unwrap_or_default();
             let kind = match (answer, kind) {
                 (Some(_), _) => MessageKind::Answer,
                 (None, Kind::Ask) => MessageKind::Ask,

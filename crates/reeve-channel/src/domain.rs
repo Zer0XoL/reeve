@@ -115,7 +115,8 @@ pub fn new_message(
     if body.chars().count() > MAX_BODY {
         return Err(Refusal::LongBody);
     }
-    let to_email = normalise_email(to);
+    // An answer goes to the sender of what it answers, whatever the body says.
+    let to_email = answers.map_or_else(|| normalise_email(to), |m| m.from_email.clone());
     if to_email.is_empty() {
         return Err(Refusal::NoRecipient);
     }
@@ -299,6 +300,20 @@ mod tests {
         // Back to the session that asked, and the answering session is kept for the next round.
         assert_eq!(ok.to_session.as_deref(), Some("s-ada"));
         assert_eq!(ok.from_session.as_deref(), Some("s-bo"));
+        // The recipient is the asker, not whoever the body names.
+        let elsewhere = new_message(
+            "bo@example.com",
+            "codex",
+            None,
+            "eve@example.com",
+            None,
+            None,
+            MessageKind::Answer,
+            "In plans.",
+            Some(&ask),
+        )
+        .unwrap();
+        assert_eq!(elsewhere.to_email, "ada@example.com");
         assert_eq!(thread_of(Some(&ask), 9), 1);
         assert_eq!(thread_of(None, 9), 9);
     }

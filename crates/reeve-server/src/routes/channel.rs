@@ -53,6 +53,14 @@ async fn send(
     c: Caller,
     ApiJson(b): ApiJson<SendMessage>,
 ) -> Result<Json<Response<ChannelMessageDto>>, AppError> {
+    // A recipient nobody can sign in as would hold messages no one reads; an answer goes to its ask's sender, who was
+    // checked when they sent it.
+    if b.answers.is_none() && !c.policy().is_allowed(&b.to) {
+        return Err(AppError::Validation(format!(
+            "{} is not an allowed user",
+            crate::text::echo(&normalise_email(&b.to))
+        )));
+    }
     let sent = s
         .channel
         .send(
