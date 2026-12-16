@@ -34,6 +34,17 @@ impl From<HandlerError> for AppError {
         }
     }
 }
+impl From<reeve_channel::ChannelError> for AppError {
+    fn from(e: reeve_channel::ChannelError) -> Self {
+        match e {
+            reeve_channel::ChannelError::NotFound => Self::NotFound,
+            reeve_channel::ChannelError::Refused(reeve_channel::Refusal::NotRecipient) => Self::Forbidden,
+            reeve_channel::ChannelError::Refused(r) => Self::Validation(r.to_string()),
+            reeve_channel::ChannelError::Db(e) => AppError::from(e),
+        }
+    }
+}
+
 impl From<sqlx::Error> for AppError {
     fn from(e: sqlx::Error) -> Self {
         // 40001 serialization_failure from a REPEATABLE READ move whose row changed underneath it: a conflict, not a crash.

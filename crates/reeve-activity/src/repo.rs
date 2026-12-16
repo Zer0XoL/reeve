@@ -37,7 +37,11 @@ pub trait ActivityReader: Send + Sync {
 
 /// One struct, several trait views: its own writer and reader plus the consumer-defined ports of identity and planning.
 pub trait ActivityStore:
-    ActivityWriter + ActivityReader + reeve_identity::IdentityActivity + reeve_planning::ActivitySink
+    ActivityWriter
+    + ActivityReader
+    + reeve_identity::IdentityActivity
+    + reeve_planning::ActivitySink
+    + reeve_channel::ChannelActivity
 {
 }
 
@@ -105,6 +109,28 @@ impl reeve_identity::IdentityActivity for PgActivityStore {
             action: e.action.into(),
             payload: e.payload,
         };
+        self.append(tx, entry)
+            .await
+            .map(|_| ())
+            .map_err(|ActivityError::Db(e)| e)
+    }
+}
+
+/// The channel's messages are entries of type `channel_message`, keyed by message id; its bindings
+/// `channel_binding`, keyed by the person.
+#[async_trait]
+impl reeve_channel::ChannelActivity for PgActivityStore {
+    async fn record_channel(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        r: reeve_channel::ChannelRecord,
+    ) -> Result<(), sqlx::Error> {
+        let entity_type = if matches!(r.action, "bound" | "unbound") {
+            "channel_binding"
+        } else {
+            "channel_message"
+        };
+        let entry = ActivityEntry::new(r.at, &r.actor, r.via, entity_type, &r.entity_key, r.action, r.payload);
         self.append(tx, entry)
             .await
             .map(|_| ())

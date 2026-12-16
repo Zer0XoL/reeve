@@ -53,6 +53,8 @@ pub struct AppState {
     pub identity: IdentityConfig,
     pub access: Arc<dyn reeve_identity::AccessStore>,
     pub activity: Arc<dyn reeve_activity::ActivityStore>,
+    /// The agent channel (docs/agent-channel.md).
+    pub channel: reeve_channel::Channel,
     pub config: Arc<ServerConfig>,
     pub pool: PgPool,
     /// `None` when no `[oidc]` section is configured: browser sign-in is off, CLI tokens still work.
@@ -155,13 +157,14 @@ fn browse_base(raw: &str) -> Option<String> {
 }
 
 /// One strict migrator composed from the three crates' sets, so a migration deleted from any crate is detected
-/// (sqlx's `VersionMissing` check) instead of being hidden by `ignore_missing`. Versions are disjoint by crate (1xxx, 2xxx, 3xxx).
+/// (sqlx's `VersionMissing` check) instead of being hidden by `ignore_missing`. Versions are disjoint by crate (1xxx, 2xxx, 3xxx, 4xxx).
 pub fn composed_migrator() -> sqlx::migrate::Migrator {
     let mut all: Vec<sqlx::migrate::Migration> = Vec::new();
     for m in [
         reeve_planning::migrator(),
         reeve_identity::migrator(),
         reeve_activity::migrator(),
+        reeve_channel::migrator(),
     ] {
         all.extend(m.migrations.iter().cloned());
     }
@@ -311,6 +314,10 @@ pub async fn build_state(config: ServerConfig, pool: PgPool) -> anyhow::Result<A
         identity: config.identity(),
         access: reeve_identity::make_access_store(pool.clone()),
         registered_clients: reeve_identity::make_registered_clients(pool.clone()),
+        channel: reeve_channel::Channel {
+            pool: pool.clone(),
+            activity: activity.clone(),
+        },
         activity,
         config: Arc::new(config),
         pool,
@@ -391,6 +398,7 @@ mod tests {
         assert!(range(reeve_planning::migrator(), 1000));
         assert!(range(reeve_identity::migrator(), 2000));
         assert!(range(reeve_activity::migrator(), 3000));
+        assert!(range(reeve_channel::migrator(), 4000));
     }
 
     /// Every browsable shape gives the same https base: no user, password, port, `.git` or trailing slash. Catches a

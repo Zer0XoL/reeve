@@ -3353,6 +3353,7 @@ version = "0.10.0"
 dependencies = [
  "async-trait",
  "chrono",
+ "reeve-channel",
  "reeve-identity",
  "reeve-planning",
  "reeve-protocol",
@@ -3458,6 +3459,7 @@ dependencies = [
  "mime_guess",
  "rand 0.8.8",
  "reeve-activity",
+ "reeve-channel",
  "reeve-identity",
  "reeve-planning",
  "reeve-protocol",

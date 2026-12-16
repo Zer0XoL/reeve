@@ -202,6 +202,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/channel/bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["bindings"];
+        put?: never;
+        post: operations["bind"];
+        delete: operations["unbind"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["channel_messages_list"];
+        put?: never;
+        post: operations["send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/messages/{id}/delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["delivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/messages/{id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["release"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["presence"];
+        put: operations["report_presence"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/presence/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["presence_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/threads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["thread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/config": {
         parameters: {
             query?: never;
@@ -1549,6 +1661,17 @@ export interface components {
              */
             urgent: boolean;
         };
+        AgentPresence: {
+            agent: string;
+            item?: string | null;
+            kind: string;
+            state: components["schemas"]["AgentState"];
+        };
+        /**
+         * @description An agent's state as herdr reports it.
+         * @enum {string}
+         */
+        AgentState: "idle" | "working" | "blocked" | "done" | "offline" | "unknown";
         AllowEntryRequest: {
             kind: components["schemas"]["AccessKind"];
             value: string;
@@ -1607,6 +1730,17 @@ export interface components {
             item: components["schemas"]["ItemType"];
             key: components["schemas"]["Key"];
         };
+        /** @description `POST /api/v1/channel/bindings`: which of the caller's own agents takes messages, about one item or all. */
+        BindAgent: {
+            agent: string;
+            item?: string | null;
+            mode: components["schemas"]["BindingMode"];
+        };
+        /**
+         * @description How a binding delivers: `hold` waits for a release, `auto` delivers at once.
+         * @enum {string}
+         */
+        BindingMode: "hold" | "auto" | "unknown";
         BlockEdge: {
             blocker: components["schemas"]["KeyRef"];
         };
@@ -1650,6 +1784,59 @@ export interface components {
             key: components["schemas"]["Key"];
             target_month: string | null;
             title: string;
+        };
+        ChannelBindingDto: {
+            agent: string;
+            /** Format: date-time */
+            at: string;
+            item?: string | null;
+            mode: components["schemas"]["BindingMode"];
+            person: string;
+        };
+        /**
+         * @description Where a message is on its way to the recipient's agent.
+         * @enum {string}
+         */
+        ChannelDelivery: "waiting" | "released" | "delivered" | "failed" | "unknown";
+        /** @description One message. */
+        ChannelMessageDto: {
+            /**
+             * Format: int64
+             * @description The message this one answers.
+             */
+            answers?: number | null;
+            /** Format: date-time */
+            at: string;
+            body: string;
+            /** Format: date-time */
+            delivered_at?: string | null;
+            /** @description The herdr agent it reached, and when; or why it failed. */
+            delivered_to?: string | null;
+            delivery: components["schemas"]["ChannelDelivery"];
+            failure?: string | null;
+            from: string;
+            from_agent: string;
+            /** Format: int64 */
+            id: number;
+            /** @description The item it is about, by key (a decision as its number). */
+            item?: string | null;
+            kind: components["schemas"]["MessageKind"];
+            /**
+             * Format: int64
+             * @description The first message's id; equal to `id` on the first.
+             */
+            thread: number;
+            to: string;
+            to_agent?: string | null;
+        };
+        /** @description One thread: its messages oldest first, and whether an ask in it is unanswered. */
+        ChannelThreadDto: {
+            item?: string | null;
+            messages: components["schemas"]["ChannelMessageDto"][];
+            /** Format: int64 */
+            thread: number;
+            /** @description The people an unanswered ask in the thread waits on. */
+            waiting_on: string[];
         };
         /** @description The outcome of the last record check on a required decision. */
         CheckResult: {
@@ -2502,6 +2689,11 @@ export interface components {
             role: components["schemas"]["Role"];
             token_kind: components["schemas"]["TokenKind"];
         };
+        /**
+         * @description What a message is for. An `ask` without an `answer` waits on its recipient.
+         * @enum {string}
+         */
+        MessageKind: "ask" | "answer" | "note" | "status" | "unknown";
         MoveStory: {
             override_reason?: string | null;
             resolution?: null | components["schemas"]["Resolution"];
@@ -2724,6 +2916,30 @@ export interface components {
          * @enum {string}
          */
         PrStatus: "draft" | "open" | "merged" | "closed";
+        /** @description One state change, for flow over time. */
+        PresenceChangeDto: {
+            agent: string;
+            /** Format: date-time */
+            at: string;
+            machine: string;
+            person: string;
+            state: components["schemas"]["AgentState"];
+        };
+        PresenceDto: {
+            agent: string;
+            item?: string | null;
+            kind: string;
+            machine: string;
+            person: string;
+            /** Format: date-time */
+            seen: string;
+            /**
+             * Format: date-time
+             * @description When the state last changed, and when the bridge last reported.
+             */
+            since: string;
+            state: components["schemas"]["AgentState"];
+        };
         /**
          * @description An open promise's due period against the sprints' planned ends, derived on read (R5).
          * @enum {string}
@@ -2934,6 +3150,17 @@ export interface components {
         RefuseConnection: {
             approval: string;
         };
+        /** @description `POST /api/v1/channel/messages/{id}/delivery`: the recipient's bridge says what became of a message. */
+        ReportDelivery: {
+            agent?: string | null;
+            delivered: boolean;
+            failure?: string | null;
+        };
+        /** @description `PUT /api/v1/channel/presence`: the caller's agents on one machine, as their bridge sees them now. */
+        ReportPresence: {
+            agents: components["schemas"]["AgentPresence"][];
+            machine: string;
+        };
         RequireDecision: {
             decider: string;
             /** Format: date */
@@ -3059,6 +3286,129 @@ export interface components {
                 name: string;
                 /** Format: int64 */
                 version: number;
+            };
+        } | {
+            /** @enum {string} */
+            outcome: "refused";
+            /**
+             * @description True when there is at least one reason and every one is a readiness fact: an interactive caller may retry
+             *     with an override reason. False when any reason is a delivery rule. Absent (an older server) reads as false.
+             */
+            overridable: boolean;
+            reasons: components["schemas"]["Reason"][];
+        } | {
+            code: components["schemas"]["ErrorCode"];
+            /**
+             * Format: int64
+             * @description On a `conflict`: the row's version now, or -1 for a concurrent update with no version to give (a retried
+             *     serialisation failure, or a goal an opening moved); re-read and retry. Absent otherwise.
+             */
+            current?: number | null;
+            message: string;
+            /** @enum {string} */
+            outcome: "error";
+        };
+        /** @description Every API response body is one of these three shapes. */
+        Response_ChannelBindingDto: {
+            /** @enum {string} */
+            outcome: "ok";
+            value: {
+                agent: string;
+                /** Format: date-time */
+                at: string;
+                item?: string | null;
+                mode: components["schemas"]["BindingMode"];
+                person: string;
+            };
+        } | {
+            /** @enum {string} */
+            outcome: "refused";
+            /**
+             * @description True when there is at least one reason and every one is a readiness fact: an interactive caller may retry
+             *     with an override reason. False when any reason is a delivery rule. Absent (an older server) reads as false.
+             */
+            overridable: boolean;
+            reasons: components["schemas"]["Reason"][];
+        } | {
+            code: components["schemas"]["ErrorCode"];
+            /**
+             * Format: int64
+             * @description On a `conflict`: the row's version now, or -1 for a concurrent update with no version to give (a retried
+             *     serialisation failure, or a goal an opening moved); re-read and retry. Absent otherwise.
+             */
+            current?: number | null;
+            message: string;
+            /** @enum {string} */
+            outcome: "error";
+        };
+        /** @description Every API response body is one of these three shapes. */
+        Response_ChannelMessageDto: {
+            /** @enum {string} */
+            outcome: "ok";
+            /** @description One message. */
+            value: {
+                /**
+                 * Format: int64
+                 * @description The message this one answers.
+                 */
+                answers?: number | null;
+                /** Format: date-time */
+                at: string;
+                body: string;
+                /** Format: date-time */
+                delivered_at?: string | null;
+                /** @description The herdr agent it reached, and when; or why it failed. */
+                delivered_to?: string | null;
+                delivery: components["schemas"]["ChannelDelivery"];
+                failure?: string | null;
+                from: string;
+                from_agent: string;
+                /** Format: int64 */
+                id: number;
+                /** @description The item it is about, by key (a decision as its number). */
+                item?: string | null;
+                kind: components["schemas"]["MessageKind"];
+                /**
+                 * Format: int64
+                 * @description The first message's id; equal to `id` on the first.
+                 */
+                thread: number;
+                to: string;
+                to_agent?: string | null;
+            };
+        } | {
+            /** @enum {string} */
+            outcome: "refused";
+            /**
+             * @description True when there is at least one reason and every one is a readiness fact: an interactive caller may retry
+             *     with an override reason. False when any reason is a delivery rule. Absent (an older server) reads as false.
+             */
+            overridable: boolean;
+            reasons: components["schemas"]["Reason"][];
+        } | {
+            code: components["schemas"]["ErrorCode"];
+            /**
+             * Format: int64
+             * @description On a `conflict`: the row's version now, or -1 for a concurrent update with no version to give (a retried
+             *     serialisation failure, or a goal an opening moved); re-read and retry. Absent otherwise.
+             */
+            current?: number | null;
+            message: string;
+            /** @enum {string} */
+            outcome: "error";
+        };
+        /** @description Every API response body is one of these three shapes. */
+        Response_ChannelThreadDto: {
+            /** @enum {string} */
+            outcome: "ok";
+            /** @description One thread: its messages oldest first, and whether an ask in it is unanswered. */
+            value: {
+                item?: string | null;
+                messages: components["schemas"]["ChannelMessageDto"][];
+                /** Format: int64 */
+                thread: number;
+                /** @description The people an unanswered ask in the thread waits on. */
+                waiting_on: string[];
             };
         } | {
             /** @enum {string} */
@@ -4283,6 +4633,94 @@ export interface components {
             outcome: "error";
         };
         /** @description Every API response body is one of these three shapes. */
+        Response_Vec_ChannelBindingDto: {
+            /** @enum {string} */
+            outcome: "ok";
+            value: {
+                agent: string;
+                /** Format: date-time */
+                at: string;
+                item?: string | null;
+                mode: components["schemas"]["BindingMode"];
+                person: string;
+            }[];
+        } | {
+            /** @enum {string} */
+            outcome: "refused";
+            /**
+             * @description True when there is at least one reason and every one is a readiness fact: an interactive caller may retry
+             *     with an override reason. False when any reason is a delivery rule. Absent (an older server) reads as false.
+             */
+            overridable: boolean;
+            reasons: components["schemas"]["Reason"][];
+        } | {
+            code: components["schemas"]["ErrorCode"];
+            /**
+             * Format: int64
+             * @description On a `conflict`: the row's version now, or -1 for a concurrent update with no version to give (a retried
+             *     serialisation failure, or a goal an opening moved); re-read and retry. Absent otherwise.
+             */
+            current?: number | null;
+            message: string;
+            /** @enum {string} */
+            outcome: "error";
+        };
+        /** @description Every API response body is one of these three shapes. */
+        Response_Vec_ChannelMessageDto: {
+            /** @enum {string} */
+            outcome: "ok";
+            value: {
+                /**
+                 * Format: int64
+                 * @description The message this one answers.
+                 */
+                answers?: number | null;
+                /** Format: date-time */
+                at: string;
+                body: string;
+                /** Format: date-time */
+                delivered_at?: string | null;
+                /** @description The herdr agent it reached, and when; or why it failed. */
+                delivered_to?: string | null;
+                delivery: components["schemas"]["ChannelDelivery"];
+                failure?: string | null;
+                from: string;
+                from_agent: string;
+                /** Format: int64 */
+                id: number;
+                /** @description The item it is about, by key (a decision as its number). */
+                item?: string | null;
+                kind: components["schemas"]["MessageKind"];
+                /**
+                 * Format: int64
+                 * @description The first message's id; equal to `id` on the first.
+                 */
+                thread: number;
+                to: string;
+                to_agent?: string | null;
+            }[];
+        } | {
+            /** @enum {string} */
+            outcome: "refused";
+            /**
+             * @description True when there is at least one reason and every one is a readiness fact: an interactive caller may retry
+             *     with an override reason. False when any reason is a delivery rule. Absent (an older server) reads as false.
+             */
+            overridable: boolean;
+            reasons: components["schemas"]["Reason"][];
+        } | {
+            code: components["schemas"]["ErrorCode"];
+            /**
+             * Format: int64
+             * @description On a `conflict`: the row's version now, or -1 for a concurrent update with no version to give (a retried
+             *     serialisation failure, or a goal an opening moved); re-read and retry. Absent otherwise.
+             */
+            current?: number | null;
+            message: string;
+            /** @enum {string} */
+            outcome: "error";
+        };
+        /** @description Every API response body is one of these three shapes. */
         Response_Vec_CommentDto: {
             /** @enum {string} */
             outcome: "ok";
@@ -4531,6 +4969,79 @@ export interface components {
                 /** @description Display text for this side ("is followed by"), from the name table. */
                 label: string;
                 type: components["schemas"]["ItemLinkType"];
+            }[];
+        } | {
+            /** @enum {string} */
+            outcome: "refused";
+            /**
+             * @description True when there is at least one reason and every one is a readiness fact: an interactive caller may retry
+             *     with an override reason. False when any reason is a delivery rule. Absent (an older server) reads as false.
+             */
+            overridable: boolean;
+            reasons: components["schemas"]["Reason"][];
+        } | {
+            code: components["schemas"]["ErrorCode"];
+            /**
+             * Format: int64
+             * @description On a `conflict`: the row's version now, or -1 for a concurrent update with no version to give (a retried
+             *     serialisation failure, or a goal an opening moved); re-read and retry. Absent otherwise.
+             */
+            current?: number | null;
+            message: string;
+            /** @enum {string} */
+            outcome: "error";
+        };
+        /** @description Every API response body is one of these three shapes. */
+        Response_Vec_PresenceChangeDto: {
+            /** @enum {string} */
+            outcome: "ok";
+            value: {
+                agent: string;
+                /** Format: date-time */
+                at: string;
+                machine: string;
+                person: string;
+                state: components["schemas"]["AgentState"];
+            }[];
+        } | {
+            /** @enum {string} */
+            outcome: "refused";
+            /**
+             * @description True when there is at least one reason and every one is a readiness fact: an interactive caller may retry
+             *     with an override reason. False when any reason is a delivery rule. Absent (an older server) reads as false.
+             */
+            overridable: boolean;
+            reasons: components["schemas"]["Reason"][];
+        } | {
+            code: components["schemas"]["ErrorCode"];
+            /**
+             * Format: int64
+             * @description On a `conflict`: the row's version now, or -1 for a concurrent update with no version to give (a retried
+             *     serialisation failure, or a goal an opening moved); re-read and retry. Absent otherwise.
+             */
+            current?: number | null;
+            message: string;
+            /** @enum {string} */
+            outcome: "error";
+        };
+        /** @description Every API response body is one of these three shapes. */
+        Response_Vec_PresenceDto: {
+            /** @enum {string} */
+            outcome: "ok";
+            value: {
+                agent: string;
+                item?: string | null;
+                kind: string;
+                machine: string;
+                person: string;
+                /** Format: date-time */
+                seen: string;
+                /**
+                 * Format: date-time
+                 * @description When the state last changed, and when the bridge last reported.
+                 */
+                since: string;
+                state: components["schemas"]["AgentState"];
             }[];
         } | {
             /** @enum {string} */
@@ -4864,6 +5375,19 @@ export interface components {
             kind?: null | components["schemas"]["Kind"];
             matched: string[];
             title: string;
+        };
+        /** @description `POST /api/v1/channel/messages`. */
+        SendMessage: {
+            /** Format: int64 */
+            answers?: number | null;
+            body: string;
+            /** @description The sending agent's label (herdr agent name or kind); `person` when a person writes. */
+            from_agent: string;
+            idempotency_key?: string | null;
+            item?: string | null;
+            kind: components["schemas"]["MessageKind"];
+            to: string;
+            to_agent?: string | null;
         };
         /**
          * @description `POST /stories/{key}/promise`, `POST /epics/{key}/promise`. A date or a shortcut, not both; neither changes only
@@ -6334,6 +6858,751 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description version conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description refused with reasons */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+        };
+    };
+    bindings: {
+        parameters: {
+            query?: {
+                /** @description One person's bindings; everyone's without it. */
+                person?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Vec_ChannelBindingDto"];
+                };
+            };
+            /** @description validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description version conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description refused with reasons */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+        };
+    };
+    bind: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BindAgent"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_ChannelBindingDto"];
+                };
+            };
+            /** @description validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description version conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description refused with reasons */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+        };
+    };
+    unbind: {
+        parameters: {
+            query: {
+                agent: string;
+                item?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Vec_ChannelBindingDto"];
+                };
+            };
+            /** @description validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description version conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description refused with reasons */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+        };
+    };
+    channel_messages_list: {
+        parameters: {
+            query?: {
+                /** @description Only messages about this item. */
+                item?: string;
+                /** @description Only messages from or to this person. */
+                person?: string;
+                /** @description Only the caller's messages still to be delivered (a bridge's inbox). */
+                inbox?: boolean;
+                since?: string;
+                /** @description At most this many, newest first; default and cap 500. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Vec_ChannelMessageDto"];
+                };
+            };
+            /** @description validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description version conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description refused with reasons */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+        };
+    };
+    send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendMessage"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_ChannelMessageDto"];
+                };
+            };
+            /** @description validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description version conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description refused with reasons */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+        };
+    };
+    delivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportDelivery"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_ChannelMessageDto"];
+                };
+            };
+            /** @description validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description version conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description refused with reasons */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+        };
+    };
+    release: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_ChannelMessageDto"];
+                };
+            };
+            /** @description validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description version conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description refused with reasons */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+        };
+    };
+    presence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Vec_PresenceDto"];
+                };
+            };
+            /** @description validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description version conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description refused with reasons */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+        };
+    };
+    report_presence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportPresence"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Vec_PresenceDto"];
+                };
+            };
+            /** @description validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description version conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description refused with reasons */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+        };
+    };
+    presence_changes: {
+        parameters: {
+            query?: {
+                /** @description From this instant; the last 24 hours without it. Changes are kept 14 days. */
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Vec_PresenceChangeDto"];
+                };
+            };
+            /** @description validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description version conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description refused with reasons */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+        };
+    };
+    thread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_ChannelThreadDto"];
+                };
+            };
+            /** @description validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
             };
             /** @description not found */
             404: {

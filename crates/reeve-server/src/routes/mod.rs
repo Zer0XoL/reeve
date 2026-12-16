@@ -4,6 +4,7 @@ use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 pub mod access;
 pub mod activity;
+pub mod channel;
 pub mod attachments;
 pub mod cli_dist;
 pub mod comments;
@@ -138,7 +139,8 @@ fn api_router(mcp_enabled: bool) -> OpenApiRouter<AppState> {
         .merge(plans::router())
         .merge(search::router())
         .merge(sprints::router())
-        .merge(war_room::router());
+        .merge(war_room::router())
+        .merge(channel::router());
     OpenApiRouter::with_openapi(ApiDoc::openapi()).nest("/api/v1", v1)
 }
 /// The served document: split from the merged routers, then the bearer scheme and shared responses are applied to every operation.
