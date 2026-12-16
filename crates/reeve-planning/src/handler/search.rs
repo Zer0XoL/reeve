@@ -3,11 +3,29 @@
 //! exact external reference, then titles, then the rest, newest first within each.
 use super::*;
 use reeve_protocol::SearchHit;
+use std::collections::HashMap;
 
 /// At most this many hits: a search narrows, it does not list.
 const LIMIT: i64 = 50;
 
 impl Handlers {
+    /// The title of each key that names an initiative, an epic or a story, from one read-only snapshot; a key that
+    /// names none is absent. For the agent channel, which shows what its messages and bindings are about.
+    pub async fn item_titles(&self, keys: &[Key]) -> Result<HashMap<Key, String>, HandlerError> {
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            .await?;
+        let out = self
+            .ports
+            .reads
+            .item_heads_in(&mut tx, keys)
+            .await
+            .map(|heads| heads.into_iter().map(|(k, h)| (k, h.title)).collect())
+            .map_err(HandlerError::from);
+        end_read(tx, out).await
+    }
+
     pub async fn search(&self, q: &str) -> Result<Vec<SearchHit>, HandlerError> {
         let q = q.trim();
         if q.is_empty() || q.chars().count() > 200 {

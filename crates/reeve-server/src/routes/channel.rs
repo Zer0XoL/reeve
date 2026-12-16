@@ -12,6 +12,7 @@ use reeve_channel::{ChannelCtx, Message, MessageFilter, Outgoing};
 use reeve_identity::Role;
 use reeve_protocol::*;
 use serde::Deserialize;
+use std::collections::HashMap;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 const MAX_LIST: i64 = 500;
@@ -26,11 +27,33 @@ fn ctx(c: &Caller) -> ChannelCtx {
     }
 }
 
-fn dto(m: Message) -> ChannelMessageDto {
+/// Titles by item key, as `Channel::names` reads them.
+type Titles = HashMap<String, String>;
+
+async fn titles<'a>(s: &AppState, items: impl IntoIterator<Item = &'a str>) -> Result<Titles, AppError> {
+    Ok(s.channel
+        .names(items)
+        .await?
+        .into_iter()
+        .map(|(given, name)| (given, name.title))
+        .collect())
+}
+
+async fn messages(s: &AppState, all: Vec<Message>) -> Result<Vec<ChannelMessageDto>, AppError> {
+    let t = titles(s, all.iter().filter_map(|m| m.item.as_deref())).await?;
+    Ok(all.into_iter().map(|m| dto(m, &t)).collect())
+}
+
+async fn one(s: &AppState, m: Message) -> Result<ChannelMessageDto, AppError> {
+    Ok(messages(s, vec![m]).await?.remove(0))
+}
+
+fn dto(m: Message, titles: &Titles) -> ChannelMessageDto {
     ChannelMessageDto {
         id: m.id,
         thread: m.thread,
         answers: m.answers,
+        item_title: m.item.as_ref().and_then(|i| titles.get(i).cloned()),
         item: m.item,
         from: m.from_email,
         from_agent: m.from_agent,
@@ -78,7 +101,7 @@ async fn send(
             },
         )
         .await?;
-    Ok(ok(dto(sent.message)))
+    Ok(ok(one(&s, sent.message).await?))
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
@@ -109,7 +132,8 @@ async fn list(
         since: q.since,
         limit: q.limit.unwrap_or(MAX_LIST).clamp(1, MAX_LIST),
     };
-    Ok(ok(s.channel.list(&filter).await?.into_iter().map(dto).collect()))
+    let all = s.channel.list(&filter).await?;
+    Ok(ok(messages(&s, all).await?))
 }
 
 #[utoipa::path(get, path = "/channel/threads/{id}", params(("id" = i64, Path)), responses((status = 200, body = Response<ChannelThreadDto>)))]
@@ -120,11 +144,14 @@ async fn thread(
 ) -> Result<Json<Response<ChannelThreadDto>>, AppError> {
     let (messages, waiting_on) = s.channel.thread(id).await?;
     let first = messages.first().ok_or(AppError::NotFound)?;
+    let (thread, item) = (first.thread, first.item.clone());
+    let messages = self::messages(&s, messages).await?;
     Ok(ok(ChannelThreadDto {
-        thread: first.thread,
-        item: first.item.clone(),
+        thread,
+        item_title: messages.first().and_then(|m| m.item_title.clone()),
+        item,
         waiting_on,
-        messages: messages.into_iter().map(dto).collect(),
+        messages,
     }))
 }
 
@@ -134,7 +161,8 @@ async fn release(
     c: Caller,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Response<ChannelMessageDto>>, AppError> {
-    Ok(ok(dto(s.channel.release(&ctx(&c), id).await?)))
+    let released = s.channel.release(&ctx(&c), id).await?;
+    Ok(ok(one(&s, released).await?))
 }
 
 #[utoipa::path(post, path = "/channel/messages/{id}/delivery", params(("id" = i64, Path)), request_body = ReportDelivery, responses((status = 200, body = Response<ChannelMessageDto>)))]
@@ -148,18 +176,24 @@ async fn delivery(
         .channel
         .report_delivery(&ctx(&c), id, b.delivered, b.agent.as_deref(), b.failure.as_deref())
         .await?;
-    Ok(ok(dto(message)))
+    Ok(ok(one(&s, message).await?))
 }
 
-fn binding_dto(b: reeve_channel::Binding) -> ChannelBindingDto {
-    ChannelBindingDto {
-        person: b.email,
-        session: b.session,
-        label: b.label,
-        item: b.item,
-        mode: b.mode,
-        at: b.at,
-    }
+async fn binding_dtos(s: &AppState, all: Vec<reeve_channel::Binding>) -> Result<Vec<ChannelBindingDto>, AppError> {
+    let t = titles(s, all.iter().map(|b| b.item.as_str())).await?;
+    Ok(all
+        .into_iter()
+        .map(|b| ChannelBindingDto {
+            person: b.email,
+            session: b.session,
+            label: b.label,
+            item_title: t.get(&b.item).cloned(),
+            item: b.item,
+            purpose: b.purpose,
+            mode: b.mode,
+            at: b.at,
+        })
+        .collect())
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
@@ -176,7 +210,7 @@ async fn bindings(
     ApiQuery(q): ApiQuery<BindingsQuery>,
 ) -> Result<Json<Response<Vec<ChannelBindingDto>>>, AppError> {
     let all = s.channel.bindings(q.person.as_deref()).await?;
-    Ok(ok(all.into_iter().map(binding_dto).collect()))
+    Ok(ok(binding_dtos(&s, all).await?))
 }
 
 #[utoipa::path(post, path = "/channel/bindings", request_body = BindAgent, responses((status = 200, body = Response<ChannelBindingDto>)))]
@@ -187,15 +221,16 @@ async fn bind(
 ) -> Result<Json<Response<ChannelBindingDto>>, AppError> {
     let bound = s
         .channel
-        .bind(&ctx(&c), &b.session, b.label.as_deref(), b.item.as_deref(), b.mode)
+        .bind(&ctx(&c), &b.session, b.label.as_deref(), &b.item, &b.purpose, b.mode)
         .await?;
-    Ok(ok(binding_dto(bound)))
+    Ok(ok(binding_dtos(&s, vec![bound]).await?.remove(0)))
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct UnbindQuery {
     pub session: String,
+    /// One item's binding; every binding of the session without it.
     pub item: Option<String>,
 }
 
@@ -207,7 +242,7 @@ async fn unbind(
 ) -> Result<Json<Response<Vec<ChannelBindingDto>>>, AppError> {
     s.channel.unbind(&ctx(&c), &q.session, q.item.as_deref()).await?;
     let mine = s.channel.bindings(Some(&c.0.email)).await?;
-    Ok(ok(mine.into_iter().map(binding_dto).collect()))
+    Ok(ok(binding_dtos(&s, mine).await?))
 }
 
 pub fn router() -> OpenApiRouter<AppState> {

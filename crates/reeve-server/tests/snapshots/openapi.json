@@ -385,13 +385,11 @@
         "type": "object"
       },
       "BindAgent": {
-        "description": "`POST /api/v1/channel/bindings`: which of the caller's own agent sessions takes messages, about one item or all.\nA session is herdr's agent_session id (a Claude session's UUID): the binding follows it across panes, resumes and\nforks.",
+        "description": "`POST /api/v1/channel/bindings`: one of the caller's own agent sessions takes messages about one item, for a\nstated purpose; a conversation without one is not bound. A session is herdr's agent_session id (a Claude\nsession's UUID): the binding follows it across panes, resumes and forks.",
         "properties": {
           "item": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "description": "The item's key: an initiative, an epic or a story.",
+            "type": "string"
           },
           "label": {
             "description": "What people call it.",
@@ -403,12 +401,18 @@
           "mode": {
             "$ref": "#/components/schemas/BindingMode"
           },
+          "purpose": {
+            "description": "What the session is there for, in one line (\"agree the theme field with the API's owner\").",
+            "type": "string"
+          },
           "session": {
             "type": "string"
           }
         },
         "required": [
           "session",
+          "item",
+          "purpose",
           "mode"
         ],
         "type": "object"
@@ -548,6 +552,9 @@
             "type": "string"
           },
           "item": {
+            "type": "string"
+          },
+          "item_title": {
             "type": [
               "string",
               "null"
@@ -565,6 +572,9 @@
           "person": {
             "type": "string"
           },
+          "purpose": {
+            "type": "string"
+          },
           "session": {
             "type": "string"
           }
@@ -572,6 +582,8 @@
         "required": [
           "person",
           "session",
+          "item",
+          "purpose",
           "mode",
           "at"
         ],
@@ -653,6 +665,13 @@
               "null"
             ]
           },
+          "item_title": {
+            "description": "That item's title as it reads now, so people see what it is about.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "kind": {
             "$ref": "#/components/schemas/MessageKind"
           },
@@ -689,6 +708,12 @@
         "description": "One thread: its messages oldest first, and whether an ask in it is unanswered.",
         "properties": {
           "item": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item_title": {
             "type": [
               "string",
               "null"
@@ -5284,6 +5309,9 @@
                     "type": "string"
                   },
                   "item": {
+                    "type": "string"
+                  },
+                  "item_title": {
                     "type": [
                       "string",
                       "null"
@@ -5301,6 +5329,9 @@
                   "person": {
                     "type": "string"
                   },
+                  "purpose": {
+                    "type": "string"
+                  },
                   "session": {
                     "type": "string"
                   }
@@ -5308,6 +5339,8 @@
                 "required": [
                   "person",
                   "session",
+                  "item",
+                  "purpose",
                   "mode",
                   "at"
                 ],
@@ -5454,6 +5487,13 @@
                       "null"
                     ]
                   },
+                  "item_title": {
+                    "description": "That item's title as it reads now, so people see what it is about.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "kind": {
                     "$ref": "#/components/schemas/MessageKind"
                   },
@@ -5566,6 +5606,12 @@
                 "description": "One thread: its messages oldest first, and whether an ask in it is unanswered.",
                 "properties": {
                   "item": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "item_title": {
                     "type": [
                       "string",
                       "null"
@@ -9377,6 +9423,9 @@
                       "type": "string"
                     },
                     "item": {
+                      "type": "string"
+                    },
+                    "item_title": {
                       "type": [
                         "string",
                         "null"
@@ -9394,6 +9443,9 @@
                     "person": {
                       "type": "string"
                     },
+                    "purpose": {
+                      "type": "string"
+                    },
                     "session": {
                       "type": "string"
                     }
@@ -9401,6 +9453,8 @@
                   "required": [
                     "person",
                     "session",
+                    "item",
+                    "purpose",
                     "mode",
                     "at"
                   ],
@@ -9545,6 +9599,13 @@
                     },
                     "item": {
                       "description": "The item it is about, by key (a decision as its number).",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "item_title": {
+                      "description": "That item's title as it reads now, so people see what it is about.",
                       "type": [
                         "string",
                         "null"
@@ -14089,6 +14150,7 @@
             }
           },
           {
+            "description": "One item's binding; every binding of the session without it.",
             "in": "query",
             "name": "item",
             "required": false,

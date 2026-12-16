@@ -6,6 +6,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use reeve_protocol::{BindingMode, ChannelDelivery, MessageKind, Via, normalise_email};
 use sqlx::{PgPool, Postgres, Transaction};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Who is acting, when, and how; the server builds it from the authenticated caller.
@@ -37,6 +38,20 @@ pub trait ChannelActivity: Send + Sync {
     ) -> Result<(), sqlx::Error>;
 }
 
+/// An item as the channel names it: its key as the planner writes it, and its title as it reads now.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ItemName {
+    pub key: String,
+    pub title: String,
+}
+
+/// The items messages and bindings are about, read through planning (this port is defined here, by its consumer).
+#[async_trait]
+pub trait ChannelItems: Send + Sync {
+    /// Each key as given that names an initiative, an epic or a story; any other key is absent.
+    async fn names(&self, keys: &[String]) -> Result<HashMap<String, ItemName>, String>;
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum ChannelError {
     #[error(transparent)]
@@ -45,6 +60,8 @@ pub enum ChannelError {
     NotFound,
     #[error(transparent)]
     Db(#[from] sqlx::Error),
+    #[error("reading items: {0}")]
+    Items(String),
 }
 
 /// What sending answers: the message, and whether this call made it.
@@ -70,6 +87,7 @@ pub struct Outgoing<'a> {
 pub struct Channel {
     pub pool: PgPool,
     pub activity: Arc<dyn ChannelActivity>,
+    pub items: Arc<dyn ChannelItems>,
 }
 
 impl Channel {
@@ -185,32 +203,66 @@ impl Channel {
     }
 
     /// A person binds one of their own agents (R1): never someone else's.
+    /// Binds one of the caller's sessions to an item for a stated purpose; binding it again changes its purpose,
+    /// label and mode.
     pub async fn bind(
         &self,
         ctx: &ChannelCtx,
         session: &str,
         label: Option<&str>,
-        item: Option<&str>,
+        item: &str,
+        purpose: &str,
         mode: BindingMode,
     ) -> Result<Binding, ChannelError> {
         if mode == BindingMode::Unknown {
             return Err(Refusal::Unknown("mode").into());
         }
+        let item = item.trim();
+        if item.is_empty() {
+            return Err(Refusal::NoItem.into());
+        }
+        let purpose = domain::purpose(purpose)?;
+        let session = domain::label(session)?;
+        let label = label.map(domain::label).transpose()?;
+        let Some(named) = self.names([item]).await?.remove(item) else {
+            return Err(Refusal::UnknownItem(reeve_protocol::echo(item)).into());
+        };
         let binding = Binding {
             email: normalise_email(&ctx.actor),
-            session: domain::label(session)?,
-            label: label.map(domain::label).transpose()?,
-            item: item.map(str::to_string),
+            session,
+            label,
+            item: named.key,
+            purpose,
             mode,
             at: ctx.now,
         };
         let mut tx = self.pool.begin().await?;
         repo::bind(&mut tx, &binding).await?;
-        let payload = serde_json::json!({ "session": binding.session, "label": binding.label, "item": binding.item, "mode": repo::mode_word(mode) });
+        let payload = serde_json::json!({
+            "session": binding.session,
+            "label": binding.label,
+            "item": binding.item,
+            "purpose": binding.purpose,
+            "mode": repo::mode_word(mode),
+        });
         self.record(&mut tx, ctx, binding.email.clone(), "bound", payload)
             .await?;
         tx.commit().await?;
         Ok(binding)
+    }
+
+    /// The items named, by the keys as given; a key that names no item is absent.
+    pub async fn names<'a>(
+        &self,
+        items: impl IntoIterator<Item = &'a str>,
+    ) -> Result<HashMap<String, ItemName>, ChannelError> {
+        let mut keys: Vec<String> = items.into_iter().map(str::to_string).collect();
+        keys.sort();
+        keys.dedup();
+        if keys.is_empty() {
+            return Ok(HashMap::new());
+        }
+        self.items.names(&keys).await.map_err(ChannelError::Items)
     }
 
     pub async fn unbind(&self, ctx: &ChannelCtx, session: &str, item: Option<&str>) -> Result<(), ChannelError> {

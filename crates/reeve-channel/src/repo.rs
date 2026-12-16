@@ -223,12 +223,12 @@ pub(crate) async fn thread(pool: &PgPool, thread: i64) -> Result<Vec<Message>, s
 }
 
 fn binding(row: &PgRow) -> Result<Binding, sqlx::Error> {
-    let item: String = row.try_get("item")?;
     Ok(Binding {
         email: row.try_get("email")?,
         session: row.try_get("session")?,
         label: row.try_get("label")?,
-        item: (!item.is_empty()).then_some(item),
+        item: row.try_get("item")?,
+        purpose: row.try_get("purpose")?,
         mode: mode(row.try_get::<&str, _>("mode")?),
         at: row.try_get("at")?,
     })
@@ -237,7 +237,7 @@ fn binding(row: &PgRow) -> Result<Binding, sqlx::Error> {
 /// Bindings of one person, or of everyone.
 pub(crate) async fn bindings(pool: &PgPool, email: Option<&str>) -> Result<Vec<Binding>, sqlx::Error> {
     sqlx::query(
-        "SELECT email, session, label, item, mode, at FROM channel_bindings WHERE ($1::text IS NULL OR email = $1) \
+        "SELECT email, session, label, item, purpose, mode, at FROM channel_bindings WHERE ($1::text IS NULL OR email = $1) \
          ORDER BY email, item, session",
     )
     .bind(email)
@@ -250,31 +250,35 @@ pub(crate) async fn bindings(pool: &PgPool, email: Option<&str>) -> Result<Vec<B
 
 pub(crate) async fn bind(tx: &mut Transaction<'_, Postgres>, b: &Binding) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO channel_bindings (email, session, item, mode, at, label) VALUES ($1,$2,$3,$4,$5,$6) \
-         ON CONFLICT (email, item, session) DO UPDATE SET mode = EXCLUDED.mode, at = EXCLUDED.at, label = EXCLUDED.label",
+        "INSERT INTO channel_bindings (email, session, item, mode, at, label, purpose) VALUES ($1,$2,$3,$4,$5,$6,$7) \
+         ON CONFLICT (email, item, session) DO UPDATE SET mode = EXCLUDED.mode, at = EXCLUDED.at, \
+         label = EXCLUDED.label, purpose = EXCLUDED.purpose",
     )
     .bind(&b.email)
     .bind(&b.session)
-    .bind(b.item.as_deref().unwrap_or(""))
+    .bind(&b.item)
     .bind(mode_word(b.mode))
     .bind(b.at)
     .bind(&b.label)
+    .bind(&b.purpose)
     .execute(&mut **tx)
     .await?;
     Ok(())
 }
 
-/// Removes a binding; answers whether there was one.
+/// Removes a session's binding for one item, or all of its bindings; answers whether there was one.
 pub(crate) async fn unbind(
     tx: &mut Transaction<'_, Postgres>,
     email: &str,
     session: &str,
     item: Option<&str>,
 ) -> Result<bool, sqlx::Error> {
-    let done = sqlx::query("DELETE FROM channel_bindings WHERE email = $1 AND session = $2 AND item = $3")
+    let done = sqlx::query(
+        "DELETE FROM channel_bindings WHERE email = $1 AND session = $2 AND ($3::text IS NULL OR item = $3)",
+    )
         .bind(email)
         .bind(session)
-        .bind(item.unwrap_or(""))
+        .bind(item)
         .execute(&mut **tx)
         .await?;
     Ok(done.rows_affected() > 0)

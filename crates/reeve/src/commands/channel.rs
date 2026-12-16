@@ -59,8 +59,28 @@ pub enum Channel {
     },
     /// Show a thread, oldest first, and whom its unanswered asks wait on.
     Show { id: i64 },
-    /// Bind one of your agent sessions to take your messages, about one item or all of them. Inside herdr, --here binds
-    /// this pane's session.
+    /// Join the conversation about an item from this herdr pane's agent session, for a stated purpose: messages to you
+    /// about it, and answers to what this session asks, come here. Shows who else is on the item and whether your
+    /// bridge runs.
+    Join {
+        /// The item: a story, an epic or an initiative key.
+        item: String,
+        /// What this session is there for, in one line ("agree the theme field with the API's owner").
+        #[arg(long)]
+        purpose: String,
+        /// auto delivers at once; hold waits for your release (reeve channel release).
+        #[arg(long, value_enum, default_value = "auto")]
+        mode: Mode,
+        /// What people call it; the agent's herdr name by default.
+        #[arg(long)]
+        label: Option<String>,
+    },
+    /// Leave the conversation about an item, or every one this herdr pane's session joined.
+    Leave {
+        item: Option<String>,
+    },
+    /// Bind any of your agent sessions by its id to an item, for a stated purpose (join does this for the pane you
+    /// are in).
     Bind {
         /// herdr's agent_session id (a Claude session's UUID).
         #[arg(required_unless_present = "here", conflicts_with = "here")]
@@ -70,13 +90,17 @@ pub enum Channel {
         /// What people call it; inside herdr the agent's name by default.
         #[arg(long)]
         label: Option<String>,
+        /// The item: a story, an epic or an initiative key.
         #[arg(long)]
-        item: Option<String>,
+        item: String,
+        /// What the session is there for, in one line.
+        #[arg(long)]
+        purpose: String,
         /// hold waits for your release; auto delivers at once.
         #[arg(long, value_enum, default_value = "hold")]
         mode: Mode,
     },
-    /// Remove one of your bindings.
+    /// Remove one of your bindings, or every binding of a session without --item.
     Unbind {
         #[arg(required_unless_present = "here", conflicts_with = "here")]
         session: Option<String>,
@@ -140,9 +164,21 @@ fn delivery_word(d: ChannelDelivery) -> &'static str {
     }
 }
 
-/// One message as a row: `#id kind from -> to [item] delivery`, then its first line.
+/// An item as people read it: its key and, when it names one, its title.
+pub fn item_text(item: &str, title: Option<&str>) -> String {
+    match title {
+        Some(t) => format!("{} {}", line(item), line(t)),
+        None => line(item).into_owned(),
+    }
+}
+
+/// One message as a row: `#id kind from -> to [item title] delivery`, then its first line.
 pub fn message_row(m: &ChannelMessageDto) -> String {
-    let item = m.item.as_deref().map(|i| format!(" [{}]", line(i))).unwrap_or_default();
+    let item = m
+        .item
+        .as_deref()
+        .map(|i| format!(" [{}]", item_text(i, m.item_title.as_deref())))
+        .unwrap_or_default();
     let first = m.body.lines().next().unwrap_or("");
     format!(
         "#{} {} {} ({}) -> {}{} {}\n    {}",
@@ -161,7 +197,10 @@ pub fn thread_text(t: &ChannelThreadDto) -> String {
     let mut out = format!(
         "Thread #{}{}",
         t.thread,
-        t.item.as_deref().map(|i| format!(" about {}", line(i))).unwrap_or_default()
+        t.item
+            .as_deref()
+            .map(|i| format!(" about {}", item_text(i, t.item_title.as_deref())))
+            .unwrap_or_default()
     );
     if !t.waiting_on.is_empty() {
         let who: Vec<_> = t.waiting_on.iter().map(|w| line(w).into_owned()).collect();
@@ -183,15 +222,54 @@ pub fn thread_text(t: &ChannelThreadDto) -> String {
     out
 }
 
-fn binding_row(b: &ChannelBindingDto) -> String {
+fn mode_word(m: BindingMode) -> &'static str {
+    if m == BindingMode::Auto { "auto" } else { "hold" }
+}
+
+/// `person session (label) item title mode`, then its purpose.
+pub fn binding_row(b: &ChannelBindingDto) -> String {
     format!(
-        "{} {}{} {} {}",
+        "{} {}{} {} {}\n    {}",
         line(&b.person),
         line(&b.session),
         b.label.as_deref().map(|l| format!(" ({})", line(l))).unwrap_or_default(),
-        b.item.as_deref().map(line).unwrap_or("all".into()),
-        if b.mode == BindingMode::Auto { "auto" } else { "hold" }
+        item_text(&b.item, b.item_title.as_deref()),
+        mode_word(b.mode),
+        line(&b.purpose)
     )
+}
+
+/// What joining answers: the binding, who else is on the item, how to reach them, and whether the bridge runs.
+pub fn joined_text(b: &ChannelBindingDto, others: &[ChannelBindingDto], bridge_runs: bool) -> String {
+    let item = item_text(&b.item, b.item_title.as_deref());
+    let mut out = format!(
+        "Joined {item} ({}): {}\nMessages to you about {} and answers to what you ask come to this session.",
+        mode_word(b.mode),
+        line(&b.purpose),
+        line(&b.item)
+    );
+    let others: Vec<&ChannelBindingDto> = others.iter().filter(|o| o.person != b.person).collect();
+    if others.is_empty() {
+        out.push_str("\nNo one else has joined it yet.");
+    } else {
+        out.push_str("\nAlso on it:");
+        for o in others {
+            out.push_str(&format!(
+                "\n  {}{}: {}",
+                line(&o.person),
+                o.label.as_deref().map(|l| format!(" ({})", line(l))).unwrap_or_default(),
+                line(&o.purpose)
+            ));
+        }
+    }
+    out.push_str(&format!(
+        "\nAsk: reeve channel send --to <email> --item {} --kind ask --body \"...\"",
+        line(&b.item)
+    ));
+    if !bridge_runs {
+        out.push_str("\nNo bridge runs for you on this machine, so nothing reaches this session yet: start `reeve channel bridge` in a pane of its own.");
+    }
+    out
 }
 
 fn rows<T>(list: &[T], empty: &str, row: impl Fn(&T) -> String) -> String {
@@ -246,7 +324,51 @@ pub async fn run(c: &Client, cmd: Channel, json: bool) -> anyhow::Result<i32> {
             let t = c.get::<ChannelThreadDto>(&format!("/channel/threads/{id}")).await?;
             Ok(finish(t, json, thread_text))
         }
-        Channel::Bind { session, here, label, item, mode } => {
+        Channel::Join { item, purpose, mode, label } => {
+            let Some(herdr::Agent { session: Some(session), label: name, .. }) = herdr::here().await else {
+                return Ok(finish(
+                    refuse::<()>("join runs in a herdr pane that holds an agent session; outside one, use reeve channel bind <session>"),
+                    json,
+                    |_| String::new(),
+                ));
+            };
+            let body = BindAgent {
+                session,
+                label: label.or(Some(name)),
+                item,
+                purpose,
+                mode: match mode {
+                    Mode::Hold => BindingMode::Hold,
+                    Mode::Auto => BindingMode::Auto,
+                },
+            };
+            let bound = match c.post::<ChannelBindingDto>("/channel/bindings", serde_json::to_value(body)?).await? {
+                Outcome::Ok(b) => b,
+                other => return Ok(finish(other, json, |_| String::new())),
+            };
+            let on_item = match c.get_query::<Vec<ChannelBindingDto>>("/channel/bindings", &[]).await? {
+                Outcome::Ok(all) => all.into_iter().filter(|o| o.item == bound.item).collect(),
+                _ => Vec::new(),
+            };
+            let runs = super::bridge::runs_here(&bound.person);
+            Ok(finish(Outcome::Ok(bound), json, |b| joined_text(b, &on_item, runs)))
+        }
+        Channel::Leave { item } => {
+            let Some(herdr::Agent { session: Some(session), .. }) = herdr::here().await else {
+                return Ok(finish(
+                    refuse::<()>("leave runs in a herdr pane that holds an agent session; outside one, use reeve channel unbind <session>"),
+                    json,
+                    |_| String::new(),
+                ));
+            };
+            let mut q = vec![("session", session)];
+            if let Some(i) = item {
+                q.push(("item", i));
+            }
+            let left = c.delete_query::<Vec<ChannelBindingDto>>("/channel/bindings", &q).await?;
+            Ok(finish(left, json, |l| rows(l, "No bindings left.", binding_row)))
+        }
+        Channel::Bind { session, here, label, item, mode, purpose } => {
             let (session, label) = match (session, here) {
                 (Some(s), _) => (s, label),
                 (None, true) => match herdr::here().await {
@@ -265,6 +387,7 @@ pub async fn run(c: &Client, cmd: Channel, json: bool) -> anyhow::Result<i32> {
                 session,
                 label,
                 item,
+                purpose,
                 mode: match mode {
                     Mode::Hold => BindingMode::Hold,
                     Mode::Auto => BindingMode::Auto,
@@ -329,6 +452,7 @@ mod tests {
             thread: 1,
             answers: None,
             item: Some("ABC-12".into()),
+            item_title: Some("Theme toggle".into()),
             from: "ada@example.com".into(),
             from_agent: "claude".into(),
             from_session: None,
@@ -347,7 +471,10 @@ mod tests {
     #[test]
     fn a_row_shows_who_to_whom_about_what_and_cannot_drive_the_terminal() {
         let row = message_row(&msg(3, MessageKind::Ask, "Which table?\nsecond line"));
-        assert_eq!(row, "#3 ask ada@example.com (claude) -> bo@example.com [ABC-12] held\n    Which table?");
+        assert_eq!(
+            row,
+            "#3 ask ada@example.com (claude) -> bo@example.com [ABC-12 Theme toggle] held\n    Which table?"
+        );
         let hostile = message_row(&msg(4, MessageKind::Note, "\u{1b}[2Jgone"));
         assert!(!hostile.contains('\u{1b}'));
     }
@@ -357,11 +484,47 @@ mod tests {
         let t = ChannelThreadDto {
             thread: 1,
             item: Some("ABC-12".into()),
+            item_title: Some("Theme toggle".into()),
             messages: vec![msg(1, MessageKind::Ask, "Which table?")],
             waiting_on: vec!["bo@example.com".into()],
         };
         let text = thread_text(&t);
-        assert!(text.starts_with("Thread #1 about ABC-12\nWaiting on bo@example.com"));
+        assert!(text.starts_with("Thread #1 about ABC-12 Theme toggle\nWaiting on bo@example.com"));
         assert!(text.contains("#1 ask ada@example.com (claude) -> bo@example.com · 2026-12-16 12:00 · held\nWhich table?"));
+    }
+
+    fn bound(person: &str, label: &str, purpose: &str) -> ChannelBindingDto {
+        ChannelBindingDto {
+            person: person.into(),
+            session: format!("s-{label}"),
+            label: Some(label.into()),
+            item: "ABC-4".into(),
+            item_title: Some("Preferences API: theme field".into()),
+            purpose: purpose.into(),
+            mode: BindingMode::Auto,
+            at: chrono::Utc.with_ymd_and_hms(2026, 12, 16, 12, 0, 0).unwrap(),
+        }
+    }
+
+    #[test]
+    fn joining_says_what_it_is_about_who_else_is_on_it_and_whether_the_bridge_runs() {
+        let me = bound("ada@example.com", "ada", "agree the theme field");
+        let bo = bound("bo@example.com", "bo", "own the API's shape");
+        let text = joined_text(&me, &[me.clone(), bo], true);
+        assert!(text.starts_with("Joined ABC-4 Preferences API: theme field (auto): agree the theme field\n"));
+        assert!(text.contains("Also on it:\n  bo@example.com (bo): own the API's shape"));
+        assert!(!text.contains("ada@example.com (ada):"), "not yourself");
+        assert!(text.contains("reeve channel send --to <email> --item ABC-4 --kind ask"));
+        assert!(!text.contains("No bridge"));
+        let alone = joined_text(&me, &[me.clone()], false);
+        assert!(alone.contains("No one else has joined it yet."));
+        assert!(alone.contains("No bridge runs for you on this machine"));
+    }
+
+    #[test]
+    fn a_binding_row_shows_the_items_title_and_its_purpose() {
+        let row = binding_row(&bound("bo@example.com", "bo", "own the API's shape\u{1b}[2J"));
+        assert!(row.starts_with("bo@example.com s-bo (bo) ABC-4 Preferences API: theme field auto\n    own the API's shape"));
+        assert!(!row.contains('\u{1b}'));
     }
 }

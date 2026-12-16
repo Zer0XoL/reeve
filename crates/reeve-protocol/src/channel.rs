@@ -51,6 +51,8 @@ pub struct ChannelMessageDto {
     pub answers: Option<i64>,
     /// The item it is about, by key (a decision as its number).
     pub item: Option<String>,
+    /// That item's title as it reads now, so people see what it is about.
+    pub item_title: Option<String>,
     pub from: String,
     pub from_agent: String,
     /// The sending agent's session; an answer goes back to it.
@@ -90,20 +92,24 @@ pub struct SendMessage {
 pub struct ChannelThreadDto {
     pub thread: i64,
     pub item: Option<String>,
+    pub item_title: Option<String>,
     pub messages: Vec<ChannelMessageDto>,
     /// The people an unanswered ask in the thread waits on.
     pub waiting_on: Vec<String>,
 }
 
-/// `POST /api/v1/channel/bindings`: which of the caller's own agent sessions takes messages, about one item or all.
-/// A session is herdr's agent_session id (a Claude session's UUID): the binding follows it across panes, resumes and
-/// forks.
+/// `POST /api/v1/channel/bindings`: one of the caller's own agent sessions takes messages about one item, for a
+/// stated purpose; a conversation without one is not bound. A session is herdr's agent_session id (a Claude
+/// session's UUID): the binding follows it across panes, resumes and forks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct BindAgent {
     pub session: String,
     /// What people call it.
     pub label: Option<String>,
-    pub item: Option<String>,
+    /// The item's key: an initiative, an epic or a story.
+    pub item: String,
+    /// What the session is there for, in one line ("agree the theme field with the API's owner").
+    pub purpose: String,
     pub mode: BindingMode,
 }
 
@@ -112,7 +118,9 @@ pub struct ChannelBindingDto {
     pub person: String,
     pub session: String,
     pub label: Option<String>,
-    pub item: Option<String>,
+    pub item: String,
+    pub item_title: Option<String>,
+    pub purpose: String,
     pub mode: BindingMode,
     pub at: DateTime<Utc>,
 }

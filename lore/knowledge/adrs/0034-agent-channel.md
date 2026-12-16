@@ -52,10 +52,10 @@ herdr is local to one machine (F3).
 
 - **R1** Only a message's recipient (or an admin) MUST release it, and only the recipient's own token MUST report its delivery; a person MUST bind only their own sessions.
 - **R2** The server MUST NOT reach any machine; herdr MUST be called only by the CLI on the person's own machine, from `crates/reeve/src/herdr.rs`.
-- **R3** A held message MUST NOT be delivered before its release unless the recipient's binding for it is `auto`; delivery MUST NOT prompt a `blocked` agent.
+- **R3** A held message MUST NOT be delivered before its release unless the recipient's binding for it is `auto`; delivery MUST NOT prompt a `blocked` agent, nor one whose input box holds text a person typed.
 - **R4** A message MUST NOT move a story or edit an item; it MAY name one.
 - **R5** Message text MUST be treated as untrusted wherever it is shown or delivered: terminal output goes through `terminal.rs`, and a delivered prompt says it comes from a teammate's agent.
-- **R6** A binding MUST name a session (herdr's `agent_session` id), not a pane, and an answer MUST go to the session that asked unless it names another (F4).
+- **R6** A binding MUST name a session (herdr's `agent_session` id), not a pane, one item and a one-line purpose; there is no binding for everything. An answer MUST go to the session that asked unless it names another, whatever item that session joined for (F4).
 - **R7** Only what someone chose to send MUST leave a machine: a message, a binding, a release and the receipt of a delivered message. The bridge MUST NOT report a session's screen, output or state, or list a person's agents, to Reeve or to anyone; it reads herdr only to decide when to deliver.
 - **R8** Each channel write MUST record its activity entry last, inside its transaction.
 

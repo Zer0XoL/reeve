@@ -47,6 +47,9 @@ sends as its person: the token is theirs, and the agent label comes from herdr (
 or from `--as`. Each write records an activity entry last (`channel_message`), so the event stream carries it and
 bridges and other clients need nothing new to hear it.
 
+Every message, thread and binding is shown with its item's title as it reads now (`ABC-4 Preferences API: theme
+field`), so people see what a conversation is about, not only a key.
+
 Reading is `reeve channel ls` (newest first, by `--item`, by `--person`, or `--inbox` for the caller's messages still
 to be delivered) and `reeve channel show <thread>`, which says whom the thread's unanswered asks wait on.
 `reeve channel bindings` lists the caller's bindings, a person's (`--person`) or everyone's (`--all`). Inside herdr,
@@ -58,16 +61,27 @@ A person binds their own agent sessions, never someone else's. A session is herd
 session UUID), not a pane: the binding follows the session when it is resumed in another pane or forked, and an answer
 finds its way back to the session that asked (`from_session` on the ask becomes `to_session` on the answer).
 
-- `reeve channel bind <session> [--label NAME] [--item ABC-12] [--mode auto|hold]` says which session takes messages
-  about an item, or all messages to the person when no item is given. Run inside herdr, `reeve channel bind --here`
-  reads the calling pane's session from herdr. The binding is stored in Reeve, so any client can show it, but only the
-  bridge on that person's machine acts on it.
+- **A conversation needs a purpose to be bound.** A binding names one item and says in one line what the session is
+  there for. There is no binding for everything: a message about an item none of the recipient's sessions joined
+  waits for them, and an answer goes to the session that asked whatever item it joined for.
+- `reeve channel join ABC-4 --purpose "agree the theme field with the API's owner"` binds the calling herdr pane's
+  session to the item, `auto` by default since joining is the person's own act. It prints the item's title, who else
+  joined it and for what, how to ask them, and whether a bridge runs for the person on this machine. `reeve channel
+  leave [ITEM]` ends one or all of the session's bindings.
+- `reeve channel bind <session> --item ABC-12 --purpose TEXT [--label NAME] [--mode auto|hold]` binds any session by
+  its id. The binding is stored in Reeve, so any client can show it, but only the bridge on that person's machine acts
+  on it.
 - **hold is the default.** A held message waits until its recipient releases it (`reeve channel release <id>`, or the API). **auto** delivers at once, and is the person's own choice per binding.
 - The bridge delivers only to an agent that is `idle` or `done`; to a `working` agent it waits, and to a `blocked`
-  one it never sends (that is a person's dialog). After delivery it records `delivered`, with the herdr agent and the
+  one it never sends (that is a person's dialog). Nor does it send while the agent's input box holds text a person
+  typed (herdr's `prompt_box_body` region, read on the machine): the message waits, the person is notified once, and
+  the next round after the box is sent or cleared delivers it. After delivery it records `delivered`, with the herdr agent and the
   time; a failure records why.
-- What reaches the agent is framed as a message, not an instruction: who sent it, about what, the thread id and how to
-  answer (`reeve channel send --answer <id>`). The receiving agent's own rules decide what it does with it.
+- What reaches the agent is framed as a message, not an instruction: who sent it, about what, the thread id, the
+  purpose its own session joined for, and how to answer (`reeve channel send --answer <id>`). The receiving agent's own rules decide what it does with it.
+
+A bridge holds a lock file for its person in the CLI's config directory while it runs, so a second bridge for the
+same person on the machine is refused, and `join` can say whether one runs. The file never leaves the machine.
 
 Messages to a person with no binding, or none online, stay in Reeve and are listed as waiting; the bridge shows a herdr
 notification (`herdr notification show`) when one arrives for its person.
@@ -82,7 +96,7 @@ notification (`herdr notification show`) when one arrives for its person.
 - R4: A message never moves a story or edits an item; it may name one. (The channel is talk, not planning.)
 - R5: Message text is untrusted input everywhere it is shown: terminal output goes through `terminal.rs`, and the
   prompt text says it comes from a teammate's agent.
-- R6: A binding names a session, not a pane, and an answer goes to the session that asked.
+- R6: A binding names a session, not a pane, one item and its purpose; an answer goes to the session that asked.
 - R7: Only what someone chose to send leaves a machine (see *Only what is sent*); the bridge never reports a session's
   screen, output or state, or a person's agents.
 
@@ -104,6 +118,8 @@ Not planned: MCP tools. Agents on a person's own machine use the CLI, and Reeve'
 guide); MCP serves hosted chat apps, and its tool set is a deliberate list (kb/ADR-0029 R10, R12) that only a decision
 widens.
 
-Done: 1 to 4, with kb/ADR-0034 (proposed) and the architecture standard's fourth context.
+5. A purpose for every binding, item titles everywhere, `join` and `leave`, and the bridge's lock.
+
+Done: 1 to 5, with kb/ADR-0034 (proposed) and the architecture standard's fourth context.
 
 Each step is a draft PR, tested before it is pushed.

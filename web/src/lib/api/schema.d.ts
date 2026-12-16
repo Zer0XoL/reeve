@@ -1688,15 +1688,18 @@ export interface components {
             key: components["schemas"]["Key"];
         };
         /**
-         * @description `POST /api/v1/channel/bindings`: which of the caller's own agent sessions takes messages, about one item or all.
-         *     A session is herdr's agent_session id (a Claude session's UUID): the binding follows it across panes, resumes and
-         *     forks.
+         * @description `POST /api/v1/channel/bindings`: one of the caller's own agent sessions takes messages about one item, for a
+         *     stated purpose; a conversation without one is not bound. A session is herdr's agent_session id (a Claude
+         *     session's UUID): the binding follows it across panes, resumes and forks.
          */
         BindAgent: {
-            item?: string | null;
+            /** @description The item's key: an initiative, an epic or a story. */
+            item: string;
             /** @description What people call it. */
             label?: string | null;
             mode: components["schemas"]["BindingMode"];
+            /** @description What the session is there for, in one line ("agree the theme field with the API's owner"). */
+            purpose: string;
             session: string;
         };
         /**
@@ -1751,10 +1754,12 @@ export interface components {
         ChannelBindingDto: {
             /** Format: date-time */
             at: string;
-            item?: string | null;
+            item: string;
+            item_title?: string | null;
             label?: string | null;
             mode: components["schemas"]["BindingMode"];
             person: string;
+            purpose: string;
             session: string;
         };
         /**
@@ -1786,6 +1791,8 @@ export interface components {
             id: number;
             /** @description The item it is about, by key (a decision as its number). */
             item?: string | null;
+            /** @description That item's title as it reads now, so people see what it is about. */
+            item_title?: string | null;
             kind: components["schemas"]["MessageKind"];
             /**
              * Format: int64
@@ -1799,6 +1806,7 @@ export interface components {
         /** @description One thread: its messages oldest first, and whether an ask in it is unanswered. */
         ChannelThreadDto: {
             item?: string | null;
+            item_title?: string | null;
             messages: components["schemas"]["ChannelMessageDto"][];
             /** Format: int64 */
             thread: number;
@@ -3253,10 +3261,12 @@ export interface components {
             value: {
                 /** Format: date-time */
                 at: string;
-                item?: string | null;
+                item: string;
+                item_title?: string | null;
                 label?: string | null;
                 mode: components["schemas"]["BindingMode"];
                 person: string;
+                purpose: string;
                 session: string;
             };
         } | {
@@ -3308,6 +3318,8 @@ export interface components {
                 id: number;
                 /** @description The item it is about, by key (a decision as its number). */
                 item?: string | null;
+                /** @description That item's title as it reads now, so people see what it is about. */
+                item_title?: string | null;
                 kind: components["schemas"]["MessageKind"];
                 /**
                  * Format: int64
@@ -3346,6 +3358,7 @@ export interface components {
             /** @description One thread: its messages oldest first, and whether an ask in it is unanswered. */
             value: {
                 item?: string | null;
+                item_title?: string | null;
                 messages: components["schemas"]["ChannelMessageDto"][];
                 /** Format: int64 */
                 thread: number;
@@ -4581,10 +4594,12 @@ export interface components {
             value: {
                 /** Format: date-time */
                 at: string;
-                item?: string | null;
+                item: string;
+                item_title?: string | null;
                 label?: string | null;
                 mode: components["schemas"]["BindingMode"];
                 person: string;
+                purpose: string;
                 session: string;
             }[];
         } | {
@@ -4635,6 +4650,8 @@ export interface components {
                 id: number;
                 /** @description The item it is about, by key (a decision as its number). */
                 item?: string | null;
+                /** @description That item's title as it reads now, so people see what it is about. */
+                item_title?: string | null;
                 kind: components["schemas"]["MessageKind"];
                 /**
                  * Format: int64
@@ -6903,6 +6920,7 @@ export interface operations {
         parameters: {
             query: {
                 session: string;
+                /** @description One item's binding; every binding of the session without it. */
                 item?: string;
             };
             header?: never;

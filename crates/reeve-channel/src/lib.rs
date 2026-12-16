@@ -5,10 +5,10 @@ mod domain;
 mod handler;
 mod repo;
 pub use domain::{
-    Binding, MAX_BODY, MAX_LABEL, Message, NewMessage, Refusal, binding_for, label, new_message,
+    Binding, MAX_BODY, MAX_LABEL, MAX_PURPOSE, Message, NewMessage, Refusal, binding_for, label, new_message, purpose,
     release, report_delivery, state_word, thread_of, waiting_on,
 };
-pub use handler::{Channel, ChannelActivity, ChannelCtx, ChannelError, ChannelRecord, Outgoing, Sent};
+pub use handler::{Channel, ChannelActivity, ChannelCtx, ChannelError, ChannelItems, ChannelRecord, ItemName, Outgoing, Sent};
 pub use repo::MessageFilter;
 pub fn migrator() -> sqlx::migrate::Migrator {
     sqlx::migrate!("./migrations")

@@ -8,6 +8,8 @@ use reeve_protocol::{BindingMode, ChannelDelivery, MessageKind, normalise_email}
 pub const MAX_BODY: usize = 8_000;
 /// The longest agent label or machine name.
 pub const MAX_LABEL: usize = 64;
+/// A binding's purpose: one line saying what the conversation is for.
+pub const MAX_PURPOSE: usize = 200;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refusal {
@@ -29,6 +31,12 @@ pub enum Refusal {
     WrongState(&'static str, &'static str),
     #[error("{0} is not a kind or state this server knows")]
     Unknown(&'static str),
+    #[error("a binding states its purpose in one line of at most {MAX_PURPOSE} characters")]
+    NoPurpose,
+    #[error("a binding names the item it is about")]
+    NoItem,
+    #[error("{0} names no initiative, epic or story")]
+    UnknownItem(String),
 }
 
 /// A message as the handler will store it, after the rules.
@@ -74,8 +82,10 @@ pub struct Binding {
     /// herdr's agent_session id: the binding follows the session across panes, resumes and forks.
     pub session: String,
     pub label: Option<String>,
-    /// `None` binds every message to the person.
-    pub item: Option<String>,
+    /// The item it takes messages about; there is no binding for everything.
+    pub item: String,
+    /// What the conversation is for.
+    pub purpose: String,
     pub mode: BindingMode,
     pub at: DateTime<Utc>,
 }
@@ -92,6 +102,13 @@ pub fn label(value: &str) -> Result<String, Refusal> {
     } else {
         Err(Refusal::BadLabel(reeve_protocol::echo(value)))
     }
+}
+
+/// A purpose is one line a person or agent can read at a glance: no line breaks or other control characters.
+pub fn purpose(value: &str) -> Result<String, Refusal> {
+    let value = value.trim();
+    let ok = !value.is_empty() && value.chars().count() <= MAX_PURPOSE && !value.chars().any(char::is_control);
+    if ok { Ok(value.to_string()) } else { Err(Refusal::NoPurpose) }
 }
 
 /// The rules of a new message from `from` (an email). `answers` is the message it answers, loaded by the handler
@@ -179,8 +196,9 @@ pub fn report_delivery(
     }
 }
 
-/// The binding that takes a message: the recipient's binding for its item, else their catch-all. A message that
-/// names a session (an answer goes to the session that asked, R6) is that session's whatever item it was bound for.
+/// The binding that takes a message: the recipient's binding for its item. A message that names a session (an
+/// answer goes to the session that asked, R6) is that session's whatever item it was bound for. Nothing else is
+/// bound: a message about another item, or about none, waits for its recipient.
 pub fn binding_for<'a>(message: &Message, bindings: &'a [Binding]) -> Option<&'a Binding> {
     let candidates: Vec<&Binding> = bindings
         .iter()
@@ -189,8 +207,7 @@ pub fn binding_for<'a>(message: &Message, bindings: &'a [Binding]) -> Option<&'a
         .collect();
     candidates
         .iter()
-        .find(|b| b.item.is_some() && b.item == message.item)
-        .or_else(|| candidates.iter().find(|b| b.item.is_none()))
+        .find(|b| message.item.as_deref() == Some(b.item.as_str()))
         .or_else(|| message.to_session.is_some().then(|| candidates.first()).flatten())
         .copied()
 }
@@ -249,12 +266,13 @@ mod tests {
         }
     }
 
-    fn binding(item: Option<&str>, session: &str, mode: BindingMode) -> Binding {
+    fn binding(item: &str, session: &str, mode: BindingMode) -> Binding {
         Binding {
             email: "bo@example.com".into(),
             session: session.into(),
             label: None,
-            item: item.map(str::to_string),
+            item: item.into(),
+            purpose: "agree the theme field".into(),
             mode,
             at: at(),
         }
@@ -345,15 +363,17 @@ mod tests {
     }
 
     #[test]
-    fn the_items_binding_wins_over_the_catch_all_and_a_named_agent_must_match() {
+    fn only_the_items_binding_or_the_named_session_takes_a_message() {
         let bindings = [
-            binding(None, "main", BindingMode::Hold),
-            binding(Some("ABC-12"), "abc12", BindingMode::Auto),
+            binding("ABC-3", "main", BindingMode::Hold),
+            binding("ABC-12", "abc12", BindingMode::Auto),
         ];
         let mut m = message(1, MessageKind::Ask, "bo@example.com", None);
         assert_eq!(binding_for(&m, &bindings).unwrap().session, "abc12");
         m.item = Some("ABC-7".into());
-        assert_eq!(binding_for(&m, &bindings).unwrap().session, "main");
+        assert!(binding_for(&m, &bindings).is_none(), "no binding is for everything");
+        m.item = None;
+        assert!(binding_for(&m, &bindings).is_none());
         m.to_session = Some("other".into());
         assert!(binding_for(&m, &bindings).is_none());
         m.to_session = Some("abc12".into());
@@ -361,6 +381,16 @@ mod tests {
         m.to_email = "cy@example.com".into();
         m.to_session = None;
         assert!(binding_for(&m, &bindings).is_none());
+    }
+
+    #[test]
+    fn a_purpose_is_one_short_line() {
+        assert_eq!(purpose("  agree the theme field ").unwrap(), "agree the theme field");
+        assert_eq!(purpose(""), Err(Refusal::NoPurpose));
+        assert_eq!(purpose("   "), Err(Refusal::NoPurpose));
+        assert_eq!(purpose("two\nlines"), Err(Refusal::NoPurpose));
+        assert_eq!(purpose(&"x".repeat(MAX_PURPOSE + 1)), Err(Refusal::NoPurpose));
+        assert!(purpose(&"x".repeat(MAX_PURPOSE)).is_ok());
     }
 
     #[test]

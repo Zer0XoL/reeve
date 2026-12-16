@@ -41,6 +41,7 @@ impl From<reeve_channel::ChannelError> for AppError {
             reeve_channel::ChannelError::Refused(reeve_channel::Refusal::NotRecipient) => Self::Forbidden,
             reeve_channel::ChannelError::Refused(r) => Self::Validation(r.to_string()),
             reeve_channel::ChannelError::Db(e) => AppError::from(e),
+            reeve_channel::ChannelError::Items(e) => Self::Internal(anyhow::anyhow!(e)),
         }
     }
 }

@@ -191,6 +191,33 @@ pub async fn prompt(socket: &Path, pane: &str, text: &str) -> Result<(), HerdrEr
     request(socket, "agent.prompt", params).await.map(|_| ())
 }
 
+/// What the agent in `pane` shows in its input box, as herdr's detection rules for that agent kind read it
+/// (`agent.explain`'s `prompt_box_body` region); `None` when herdr has no such region for the agent. Read on this
+/// machine only, to see whether a person is typing there (R7).
+pub async fn prompt_box(socket: &Path, pane: &str) -> Result<Option<String>, HerdrError> {
+    let answer = request(socket, "agent.explain", serde_json::json!({ "target": pane })).await?;
+    Ok(prompt_box_of(&answer))
+}
+
+fn prompt_box_of(answer: &serde_json::Value) -> Option<String> {
+    answer["explain"]["evaluated_rules"]
+        .as_array()?
+        .iter()
+        .find(|r| r["region"] == "prompt_box_body")
+        .and_then(|r| r["evidence"]["region_preview"].as_str())
+        .map(str::to_string)
+}
+
+/// Whether an input box holds text someone typed: anything beyond the prompt mark (`❯`, `›`, `>`) and blanks.
+pub fn holds_typed_text(body: &str) -> bool {
+    body.lines().any(|l| {
+        !l.trim_start()
+            .trim_start_matches(|c: char| !c.is_alphanumeric() && !c.is_whitespace() && !"\"'([{".contains(c))
+            .trim()
+            .is_empty()
+    })
+}
+
 /// A herdr notification for the person at this machine.
 pub async fn notify(socket: &Path, title: &str, body: &str) -> Result<(), HerdrError> {
     let params = serde_json::json!({ "title": title, "body": body, "sound": "request" });
@@ -350,6 +377,22 @@ mod tests {
             (agents[1].label.as_str(), agents[1].session.as_deref()),
             ("reviewer", None)
         );
+    }
+
+    #[test]
+    fn an_input_box_with_only_its_prompt_mark_is_empty() {
+        assert!(!holds_typed_text("❯\n"));
+        assert!(!holds_typed_text("  ›  \n\n"));
+        assert!(!holds_typed_text(""));
+        assert!(holds_typed_text("❯ ja sökande först\n"));
+        assert!(holds_typed_text("❯\n  second line typed\n"));
+        assert!(holds_typed_text("> \"quoted\""));
+        let explain = serde_json::json!({ "explain": { "evaluated_rules": [
+            { "region": "osc_title", "evidence": { "region_preview": "✳ title" } },
+            { "region": "prompt_box_body", "evidence": { "region_preview": "❯ half a sentence" } }
+        ] } });
+        assert_eq!(prompt_box_of(&explain).as_deref(), Some("❯ half a sentence"));
+        assert_eq!(prompt_box_of(&serde_json::json!({ "explain": { "evaluated_rules": [] } })), None);
     }
 
     #[test]

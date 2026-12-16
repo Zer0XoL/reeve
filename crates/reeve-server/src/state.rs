@@ -279,6 +279,28 @@ pub(crate) fn handlers_for(
     }
 }
 
+/// The channel's port onto planning's items: what a message or binding is about, by its key.
+struct PlanningItems(Handlers);
+
+#[async_trait::async_trait]
+impl reeve_channel::ChannelItems for PlanningItems {
+    async fn names(&self, keys: &[String]) -> Result<HashMap<String, reeve_channel::ItemName>, String> {
+        let parsed: Vec<(String, reeve_protocol::Key)> = keys
+            .iter()
+            .filter_map(|k| k.trim().parse().ok().map(|key| (k.clone(), key)))
+            .collect();
+        let wanted: Vec<reeve_protocol::Key> = parsed.iter().map(|(_, key)| key.clone()).collect();
+        let titles = self.0.item_titles(&wanted).await.map_err(|e| e.to_string())?;
+        Ok(parsed
+            .into_iter()
+            .filter_map(|(given, key)| {
+                let title = titles.get(&key)?.clone();
+                Some((given, reeve_channel::ItemName { key: key.to_string(), title }))
+            })
+            .collect())
+    }
+}
+
 impl AppState {
     /// What `export_document` reads, from this state (cheap clones: a pool handle, `Arc`s and the identity lists).
     pub fn export_sources(&self) -> crate::export::ExportSources {
@@ -298,6 +320,7 @@ pub async fn build_state(config: ServerConfig, pool: PgPool) -> anyhow::Result<A
     let client_fetcher = build_client_fetcher(&config)?;
     let activity = reeve_activity::make_activity_store(pool.clone());
     let handlers = handlers_for(&config, pool.clone(), activity.clone());
+    let channel_items: Arc<dyn reeve_channel::ChannelItems> = Arc::new(PlanningItems(handlers.clone()));
     // A directory override is a development convenience; release builds serve the embedded files only.
     #[cfg(debug_assertions)]
     let assets = match std::env::var_os("REEVE_ASSETS_DIR") {
@@ -317,6 +340,7 @@ pub async fn build_state(config: ServerConfig, pool: PgPool) -> anyhow::Result<A
         channel: reeve_channel::Channel {
             pool: pool.clone(),
             activity: activity.clone(),
+            items: channel_items,
         },
         activity,
         config: Arc::new(config),

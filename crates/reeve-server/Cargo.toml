@@ -17,6 +17,7 @@ reeve-planning.workspace = true
 reeve-identity.workspace = true
 reeve-activity.workspace = true
 reeve-channel.workspace = true
+async-trait.workspace = true
 tokio = { workspace = true, features = ["sync", "time"] }
 axum.workspace = true
 sqlx.workspace = true
