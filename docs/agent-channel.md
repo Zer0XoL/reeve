@@ -37,8 +37,10 @@ sends as its person: the token is theirs, and the agent label comes from herdr (
 or from `--as`. Each write records an activity entry last (`channel_message`), so the event stream carries it and
 bridges and other clients need nothing new to hear it.
 
-Reading is `reeve channel ls` (threads, filterable by item, person, waiting), `reeve channel show <thread>` and the
-same as MCP tools.
+Reading is `reeve channel ls` (newest first, by `--item`, by `--person`, or `--inbox` for the caller's messages still
+to be delivered) and `reeve channel show <thread>`, which says whom the thread's unanswered asks wait on.
+`reeve channel bindings` lists the caller's bindings, a person's (`--person`) or everyone's (`--all`). Inside herdr,
+`send` sends from the calling pane's agent session without being told, so the answer comes back to it.
 
 ## Delivery
 
@@ -82,7 +84,11 @@ person only; it is not an activity entry, so state changes do not flood the acti
 
 1. Protocol types, the `reeve-channel` crate (messages, bindings, presence), migrations, API routes, activity entries,
    OpenAPI snapshot. An ADR (kb/ADR-0034) for the fourth context and R1 to R5.
-2. CLI: `send`, `ls`, `show`, `bind`, `unbind`, `release`, and MCP tools for send, list and show.
+2. CLI: `send`, `ls`, `show`, `bind`, `unbind`, `bindings`, `release`; sessions bound instead of agents.
 3. `reeve channel bridge`: event stream in, `herdr agent prompt` out, `events.subscribe` presence back.
+4. MCP tools for send, list and show, with the tool-list snapshot.
+
+Done: 1 (without the ADR) and 2. The ADR and the architecture standard's "three contexts" still need writing for
+the fourth context.
 
 Each step is a draft PR, tested before it is pushed.
