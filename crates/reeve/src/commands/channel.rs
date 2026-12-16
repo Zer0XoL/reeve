@@ -321,7 +321,7 @@ mod tests {
             id,
             thread: 1,
             answers: None,
-            item: Some("GRA-12".into()),
+            item: Some("ABC-12".into()),
             from: "ada@example.com".into(),
             from_agent: "claude".into(),
             from_session: None,
@@ -340,7 +340,7 @@ mod tests {
     #[test]
     fn a_row_shows_who_to_whom_about_what_and_cannot_drive_the_terminal() {
         let row = message_row(&msg(3, MessageKind::Ask, "Which table?\nsecond line"));
-        assert_eq!(row, "#3 ask ada@example.com (claude) -> bo@example.com [GRA-12] held\n    Which table?");
+        assert_eq!(row, "#3 ask ada@example.com (claude) -> bo@example.com [ABC-12] held\n    Which table?");
         let hostile = message_row(&msg(4, MessageKind::Note, "\u{1b}[2Jgone"));
         assert!(!hostile.contains('\u{1b}'));
     }
@@ -349,12 +349,12 @@ mod tests {
     fn a_thread_says_whom_it_waits_on_and_lists_its_messages() {
         let t = ChannelThreadDto {
             thread: 1,
-            item: Some("GRA-12".into()),
+            item: Some("ABC-12".into()),
             messages: vec![msg(1, MessageKind::Ask, "Which table?")],
             waiting_on: vec!["bo@example.com".into()],
         };
         let text = thread_text(&t);
-        assert!(text.starts_with("Thread #1 about GRA-12\nWaiting on bo@example.com"));
+        assert!(text.starts_with("Thread #1 about ABC-12\nWaiting on bo@example.com"));
         assert!(text.contains("#1 ask ada@example.com (claude) -> bo@example.com · 2026-12-16 12:00 · held\nWhich table?"));
     }
 }

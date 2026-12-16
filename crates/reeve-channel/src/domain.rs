@@ -273,7 +273,7 @@ mod tests {
             id,
             thread: 1,
             answers,
-            item: Some("GRA-12".into()),
+            item: Some("ABC-12".into()),
             from_email: "ada@example.com".into(),
             from_agent: "claude".into(),
             from_session: Some("s-ada".into()),
@@ -328,7 +328,7 @@ mod tests {
                 Some("s-bo"),
                 "ada@example.com",
                 None,
-                Some("GRA-99"),
+                Some("ABC-99"),
                 MessageKind::Answer,
                 "In plans.",
                 answers,
@@ -336,7 +336,7 @@ mod tests {
         };
         assert_eq!(answer(None), Err(Refusal::AnswerWithoutAsk));
         let ok = answer(Some(&ask)).unwrap();
-        assert_eq!((ok.answers, ok.item.as_deref()), (Some(4), Some("GRA-12")));
+        assert_eq!((ok.answers, ok.item.as_deref()), (Some(4), Some("ABC-12")));
         // Back to the session that asked, and the answering session is kept for the next round.
         assert_eq!(ok.to_session.as_deref(), Some("s-ada"));
         assert_eq!(ok.from_session.as_deref(), Some("s-bo"));
@@ -374,11 +374,11 @@ mod tests {
     fn the_items_binding_wins_over_the_catch_all_and_a_named_agent_must_match() {
         let bindings = [
             binding(None, "main", BindingMode::Hold),
-            binding(Some("GRA-12"), "gra12", BindingMode::Auto),
+            binding(Some("ABC-12"), "abc12", BindingMode::Auto),
         ];
         let mut m = message(1, MessageKind::Ask, "bo@example.com", None);
-        assert_eq!(binding_for(&m, &bindings).unwrap().session, "gra12");
-        m.item = Some("GRA-7".into());
+        assert_eq!(binding_for(&m, &bindings).unwrap().session, "abc12");
+        m.item = Some("ABC-7".into());
         assert_eq!(binding_for(&m, &bindings).unwrap().session, "main");
         m.to_session = Some("other".into());
         assert!(binding_for(&m, &bindings).is_none());

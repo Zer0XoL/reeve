@@ -48,7 +48,7 @@ A person binds their own agent sessions, never someone else's. A session is herd
 session UUID), not a pane: the binding follows the session when it is resumed in another pane or forked, and an answer
 finds its way back to the session that asked (`from_session` on the ask becomes `to_session` on the answer).
 
-- `reeve channel bind <session> [--label NAME] [--item GRA-12] [--mode auto|hold]` says which session takes messages
+- `reeve channel bind <session> [--label NAME] [--item ABC-12] [--mode auto|hold]` says which session takes messages
   about an item, or all messages to the person when no item is given. Run inside herdr, `reeve channel bind --here`
   reads the calling pane's session from herdr. The binding is stored in Reeve, so any client can show it, but only the
   bridge on that person's machine acts on it.
@@ -88,7 +88,6 @@ person only; it is not an activity entry, so state changes do not flood the acti
 3. `reeve channel bridge`: event stream in, `herdr agent prompt` out, `events.subscribe` presence back.
 4. MCP tools for send, list and show, with the tool-list snapshot.
 
-Done: 1 (without the ADR) and 2. The ADR and the architecture standard's "three contexts" still need writing for
-the fourth context.
+Done: 1 and 2, with kb/ADR-0034 (proposed) and the architecture standard's fourth context.
 
 Each step is a draft PR, tested before it is pushed.
