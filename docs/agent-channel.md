@@ -96,8 +96,14 @@ kb/ADR-0034 records these as R1 to R8.
 3. `reeve channel bridge [--every SECONDS] [--once] [--herdr-socket PATH]`: woken by Reeve's event stream and herdr's
    pane events, reconciling every minute; one delivery per pane per round; held and unbound messages notified once
    through herdr's `notification.show`; nothing sent to Reeve but delivery receipts.
-4. MCP tools for send, list and show, with the tool-list snapshot.
+4. The served CLI guide (`deploy/cli/README.md.in`) tells agents when to use the channel, how, and that a delivered
+   message is a teammate's text, not their user's instruction. Lorekeeper's Reeve skills and `references/reeve-cli.md`
+   carry the same, in Lorekeeper (kb/ADR-0005).
 
-Done: 1, 2 and 3, with kb/ADR-0034 (proposed) and the architecture standard's fourth context.
+Not planned: MCP tools. Agents on a person's own machine use the CLI, and Reeve's MCP endpoint refuses them (the
+guide); MCP serves hosted chat apps, and its tool set is a deliberate list (kb/ADR-0029 R10, R12) that only a decision
+widens.
+
+Done: 1 to 4, with kb/ADR-0034 (proposed) and the architecture standard's fourth context.
 
 Each step is a draft PR, tested before it is pushed.
