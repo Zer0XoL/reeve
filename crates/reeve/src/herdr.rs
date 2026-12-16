@@ -65,25 +65,20 @@ fn unreachable(socket: &Path, e: impl ToString) -> HerdrError {
     HerdrError::Unreachable(socket.display().to_string(), e.to_string())
 }
 
-/// Opens the socket and sends one request; answers the reading half.
-async fn send(
-    socket: &Path,
-    body: serde_json::Value,
-) -> Result<BufReader<tokio::net::unix::OwnedReadHalf>, HerdrError> {
-    let stream = UnixStream::connect(socket)
+/// Opens the socket and sends one request. The connection stays whole: herdr ends a subscription when the client
+/// closes its writing side.
+async fn send(socket: &Path, body: serde_json::Value) -> Result<BufReader<UnixStream>, HerdrError> {
+    let mut stream = UnixStream::connect(socket)
         .await
         .map_err(|e| unreachable(socket, e))?;
-    let (read, mut write) = stream.into_split();
-    write
+    stream
         .write_all(format!("{body}\n").as_bytes())
         .await
         .map_err(|e| unreachable(socket, e))?;
-    Ok(BufReader::new(read))
+    Ok(BufReader::new(stream))
 }
 
-async fn read_line(
-    reader: &mut BufReader<tokio::net::unix::OwnedReadHalf>,
-) -> Result<Option<String>, HerdrError> {
+async fn read_line(reader: &mut BufReader<UnixStream>) -> Result<Option<String>, HerdrError> {
     let mut line = String::new();
     let n = (&mut *reader)
         .take(MAX_LINE)
@@ -116,7 +111,7 @@ pub async fn request(
 #[derive(Debug, Clone, PartialEq)]
 pub struct Agent {
     pub pane: String,
-    /// Its name in herdr, else its pane id: what presence calls it.
+    /// Its name in herdr, else its pane id.
     pub label: String,
     /// The kind (`claude`, `codex`, ...).
     pub kind: String,
@@ -401,6 +396,17 @@ mod tests {
         let task = subscribe(socket_path(None), tx);
         let first = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await;
         assert_eq!(first.expect("an event within 5 s"), Some(PaneEvent::Started));
+        // A subscription that ended would reconnect after a second and start again.
+        let later = tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                match rx.recv().await {
+                    Some(PaneEvent::Started) | None => return,
+                    Some(_) => {}
+                }
+            }
+        })
+        .await;
+        assert!(later.is_err(), "the subscription ended and started again");
         drop(rx);
         task.abort();
     }
