@@ -191,22 +191,20 @@ pub fn report_delivery(
     }
 }
 
-/// The binding that takes a message: the recipient's binding for its item, else their catch-all.
+/// The binding that takes a message: the recipient's binding for its item, else their catch-all. A message that
+/// names a session (an answer goes to the session that asked, R6) is that session's whatever item it was bound for.
 pub fn binding_for<'a>(message: &Message, bindings: &'a [Binding]) -> Option<&'a Binding> {
-    let mine = |b: &&Binding| b.email == message.to_email;
-    let named = |b: &&Binding| message.to_session.as_deref().is_none_or(|s| s == b.session);
-    bindings
+    let candidates: Vec<&Binding> = bindings
         .iter()
-        .filter(mine)
-        .filter(named)
+        .filter(|b| b.email == message.to_email)
+        .filter(|b| message.to_session.as_deref().is_none_or(|s| s == b.session))
+        .collect();
+    candidates
+        .iter()
         .find(|b| b.item.is_some() && b.item == message.item)
-        .or_else(|| {
-            bindings
-                .iter()
-                .filter(mine)
-                .filter(named)
-                .find(|b| b.item.is_none())
-        })
+        .or_else(|| candidates.iter().find(|b| b.item.is_none()))
+        .or_else(|| message.to_session.is_some().then(|| candidates.first()).flatten())
+        .copied()
 }
 
 /// The people an unanswered ask in a thread waits on, in the order they were asked.
@@ -382,6 +380,8 @@ mod tests {
         assert_eq!(binding_for(&m, &bindings).unwrap().session, "main");
         m.to_session = Some("other".into());
         assert!(binding_for(&m, &bindings).is_none());
+        m.to_session = Some("abc12".into());
+        assert_eq!(binding_for(&m, &bindings).unwrap().session, "abc12");
         m.to_email = "cy@example.com".into();
         m.to_session = None;
         assert!(binding_for(&m, &bindings).is_none());
