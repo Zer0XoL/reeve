@@ -4,6 +4,7 @@
 //! of a caller's value a refusal repeats (`cut`, `echo`).
 pub mod activity;
 pub mod attachments;
+pub mod channel;
 pub mod cli_dist;
 pub mod connections;
 pub mod context;
@@ -25,6 +26,7 @@ pub mod templates;
 pub mod urgency;
 pub use activity::*;
 pub use attachments::*;
+pub use channel::*;
 pub use cli_dist::*;
 pub use connections::*;
 pub use context::*;

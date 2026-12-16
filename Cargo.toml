@@ -5,6 +5,7 @@ members = [
   "crates/reeve-planning",
   "crates/reeve-identity",
   "crates/reeve-activity",
+  "crates/reeve-channel",
   "crates/reeve-server",
   "crates/reeve",
   "crates/reeve-testdb",
@@ -21,6 +22,7 @@ reeve-protocol = { path = "crates/reeve-protocol" }
 reeve-planning = { path = "crates/reeve-planning" }
 reeve-identity = { path = "crates/reeve-identity" }
 reeve-activity = { path = "crates/reeve-activity" }
+reeve-channel = { path = "crates/reeve-channel" }
 reeve-server = { path = "crates/reeve-server" }
 reeve-testdb = { path = "crates/reeve-testdb" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "fs", "signal"] }
