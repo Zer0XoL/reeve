@@ -5,7 +5,7 @@ use chrono::{DateTime, Duration, Utc};
 use reeve_protocol::{AgentState, BindingMode, ChannelDelivery, MessageKind};
 use sqlx::{PgPool, Postgres, Row, Transaction, postgres::PgRow};
 
-const MESSAGE_COLUMNS: &str = "id, thread, answers, item, from_email, from_agent, to_email, to_agent, kind, body, at, \
+const MESSAGE_COLUMNS: &str = "id, thread, answers, item, from_email, from_agent, from_session, to_email, to_session, kind, body, at, \
      delivery, delivered_to, delivered_at, failure";
 
 fn kind(s: &str) -> MessageKind {
@@ -83,8 +83,9 @@ fn message(row: &PgRow) -> Result<Message, sqlx::Error> {
         item: row.try_get("item")?,
         from_email: row.try_get("from_email")?,
         from_agent: row.try_get("from_agent")?,
+        from_session: row.try_get("from_session")?,
         to_email: row.try_get("to_email")?,
-        to_agent: row.try_get("to_agent")?,
+        to_session: row.try_get("to_session")?,
         kind: kind(row.try_get::<&str, _>("kind")?),
         body: row.try_get("body")?,
         at: row.try_get("at")?,
@@ -126,8 +127,8 @@ pub(crate) async fn insert(
         .fetch_one(&mut **tx)
         .await?;
     let sql = format!(
-        "INSERT INTO channel_messages (id, thread, answers, item, from_email, from_agent, to_email, to_agent, kind, \
-         body, at, idempotency_key) VALUES ($12, COALESCE($1, $12), $2,$3,$4,$5,$6,$7,$8,$9,$10,$11) \
+        "INSERT INTO channel_messages (id, thread, answers, item, from_email, from_agent, to_email, to_session, kind, \
+         body, at, idempotency_key, from_session) VALUES ($12, COALESCE($1, $12), $2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$13) \
          RETURNING {MESSAGE_COLUMNS}"
     );
     let row = sqlx::query(&sql)
@@ -137,12 +138,13 @@ pub(crate) async fn insert(
         .bind(&m.from_email)
         .bind(&m.from_agent)
         .bind(&m.to_email)
-        .bind(&m.to_agent)
+        .bind(&m.to_session)
         .bind(kind_word(m.kind))
         .bind(&m.body)
         .bind(at)
         .bind(key)
         .bind(id)
+        .bind(&m.from_session)
         .fetch_one(&mut **tx)
         .await?;
     message(&row)
@@ -246,7 +248,8 @@ fn binding(row: &PgRow) -> Result<Binding, sqlx::Error> {
     let item: String = row.try_get("item")?;
     Ok(Binding {
         email: row.try_get("email")?,
-        agent: row.try_get("agent")?,
+        session: row.try_get("session")?,
+        label: row.try_get("label")?,
         item: (!item.is_empty()).then_some(item),
         mode: mode(row.try_get::<&str, _>("mode")?),
         at: row.try_get("at")?,
@@ -256,8 +259,8 @@ fn binding(row: &PgRow) -> Result<Binding, sqlx::Error> {
 /// Bindings of one person, or of everyone.
 pub(crate) async fn bindings(pool: &PgPool, email: Option<&str>) -> Result<Vec<Binding>, sqlx::Error> {
     sqlx::query(
-        "SELECT email, agent, item, mode, at FROM channel_bindings WHERE ($1::text IS NULL OR email = $1) \
-         ORDER BY email, item, agent",
+        "SELECT email, session, label, item, mode, at FROM channel_bindings WHERE ($1::text IS NULL OR email = $1) \
+         ORDER BY email, item, session",
     )
     .bind(email)
     .fetch_all(pool)
@@ -269,14 +272,15 @@ pub(crate) async fn bindings(pool: &PgPool, email: Option<&str>) -> Result<Vec<B
 
 pub(crate) async fn bind(tx: &mut Transaction<'_, Postgres>, b: &Binding) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO channel_bindings (email, agent, item, mode, at) VALUES ($1,$2,$3,$4,$5) \
-         ON CONFLICT (email, item, agent) DO UPDATE SET mode = EXCLUDED.mode, at = EXCLUDED.at",
+        "INSERT INTO channel_bindings (email, session, item, mode, at, label) VALUES ($1,$2,$3,$4,$5,$6) \
+         ON CONFLICT (email, item, session) DO UPDATE SET mode = EXCLUDED.mode, at = EXCLUDED.at, label = EXCLUDED.label",
     )
     .bind(&b.email)
-    .bind(&b.agent)
+    .bind(&b.session)
     .bind(b.item.as_deref().unwrap_or(""))
     .bind(mode_word(b.mode))
     .bind(b.at)
+    .bind(&b.label)
     .execute(&mut **tx)
     .await?;
     Ok(())
@@ -286,12 +290,12 @@ pub(crate) async fn bind(tx: &mut Transaction<'_, Postgres>, b: &Binding) -> Res
 pub(crate) async fn unbind(
     tx: &mut Transaction<'_, Postgres>,
     email: &str,
-    agent: &str,
+    session: &str,
     item: Option<&str>,
 ) -> Result<bool, sqlx::Error> {
-    let done = sqlx::query("DELETE FROM channel_bindings WHERE email = $1 AND agent = $2 AND item = $3")
+    let done = sqlx::query("DELETE FROM channel_bindings WHERE email = $1 AND session = $2 AND item = $3")
         .bind(email)
-        .bind(agent)
+        .bind(session)
         .bind(item.unwrap_or(""))
         .execute(&mut **tx)
         .await?;
@@ -304,6 +308,7 @@ fn presence(row: &PgRow) -> Result<Presence, sqlx::Error> {
         machine: row.try_get("machine")?,
         agent: row.try_get("agent")?,
         kind: row.try_get("kind")?,
+        session: row.try_get("session")?,
         state: state(row.try_get::<&str, _>("state")?),
         item: row.try_get("item")?,
         since: row.try_get("since")?,
@@ -317,7 +322,7 @@ pub(crate) async fn presence_of(
     machine: &str,
 ) -> Result<Vec<Presence>, sqlx::Error> {
     sqlx::query(
-        "SELECT email, machine, agent, kind, state, item, since, seen FROM channel_presence \
+        "SELECT email, machine, agent, kind, session, state, item, since, seen FROM channel_presence \
          WHERE email = $1 AND machine = $2 FOR UPDATE",
     )
     .bind(email)
@@ -331,7 +336,7 @@ pub(crate) async fn presence_of(
 
 pub(crate) async fn all_presence(pool: &PgPool) -> Result<Vec<Presence>, sqlx::Error> {
     sqlx::query(
-        "SELECT email, machine, agent, kind, state, item, since, seen FROM channel_presence \
+        "SELECT email, machine, agent, kind, session, state, item, since, seen FROM channel_presence \
          ORDER BY email, machine, agent",
     )
     .fetch_all(pool)
@@ -349,15 +354,16 @@ pub(crate) async fn upsert_presence(
     machine: &str,
     agent: &str,
     kind: &str,
+    session: Option<&str>,
     to: AgentState,
     item: Option<&str>,
     changed: bool,
     at: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO channel_presence (email, machine, agent, kind, state, item, since, seen) \
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$7) ON CONFLICT (email, machine, agent) DO UPDATE SET \
-         kind = EXCLUDED.kind, state = EXCLUDED.state, item = EXCLUDED.item, seen = EXCLUDED.seen, \
+        "INSERT INTO channel_presence (email, machine, agent, kind, state, item, since, seen, session) \
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$9) ON CONFLICT (email, machine, agent) DO UPDATE SET \
+         kind = EXCLUDED.kind, session = EXCLUDED.session, state = EXCLUDED.state, item = EXCLUDED.item, seen = EXCLUDED.seen, \
          since = CASE WHEN $8 THEN EXCLUDED.since ELSE channel_presence.since END",
     )
     .bind(email)
@@ -368,6 +374,7 @@ pub(crate) async fn upsert_presence(
     .bind(item)
     .bind(at)
     .bind(changed)
+    .bind(session)
     .execute(&mut **tx)
     .await?;
     if changed {

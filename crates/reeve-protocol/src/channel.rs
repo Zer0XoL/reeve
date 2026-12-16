@@ -66,8 +66,11 @@ pub struct ChannelMessageDto {
     pub item: Option<String>,
     pub from: String,
     pub from_agent: String,
+    /// The sending agent's session; an answer goes back to it.
+    pub from_session: Option<String>,
     pub to: String,
-    pub to_agent: Option<String>,
+    /// One session of the recipient's; without it their binding decides.
+    pub to_session: Option<String>,
     pub kind: MessageKind,
     pub body: String,
     pub at: DateTime<Utc>,
@@ -82,12 +85,15 @@ pub struct ChannelMessageDto {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct SendMessage {
     pub to: String,
-    pub to_agent: Option<String>,
+    /// One session of the recipient's; an answer goes to the asking session without it.
+    pub to_session: Option<String>,
     pub item: Option<String>,
     pub kind: MessageKind,
     pub body: String,
     /// The sending agent's label (herdr agent name or kind); `person` when a person writes.
     pub from_agent: String,
+    /// The sending agent's session (herdr's agent_session id), so an answer finds its way back.
+    pub from_session: Option<String>,
     pub answers: Option<i64>,
     pub idempotency_key: Option<String>,
 }
@@ -102,10 +108,14 @@ pub struct ChannelThreadDto {
     pub waiting_on: Vec<String>,
 }
 
-/// `POST /api/v1/channel/bindings`: which of the caller's own agents takes messages, about one item or all.
+/// `POST /api/v1/channel/bindings`: which of the caller's own agent sessions takes messages, about one item or all.
+/// A session is herdr's agent_session id (a Claude session's UUID): the binding follows it across panes, resumes and
+/// forks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct BindAgent {
-    pub agent: String,
+    pub session: String,
+    /// What people call it.
+    pub label: Option<String>,
     pub item: Option<String>,
     pub mode: BindingMode,
 }
@@ -113,7 +123,8 @@ pub struct BindAgent {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct ChannelBindingDto {
     pub person: String,
-    pub agent: String,
+    pub session: String,
+    pub label: Option<String>,
     pub item: Option<String>,
     pub mode: BindingMode,
     pub at: DateTime<Utc>,
@@ -138,6 +149,8 @@ pub struct ReportPresence {
 pub struct AgentPresence {
     pub agent: String,
     pub kind: String,
+    /// herdr's agent_session id, when the agent reports one.
+    pub session: Option<String>,
     pub state: AgentState,
     pub item: Option<String>,
 }
@@ -148,6 +161,7 @@ pub struct PresenceDto {
     pub machine: String,
     pub agent: String,
     pub kind: String,
+    pub session: Option<String>,
     pub state: AgentState,
     pub item: Option<String>,
     /// When the state last changed, and when the bridge last reported.

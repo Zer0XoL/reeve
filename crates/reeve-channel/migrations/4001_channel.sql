@@ -7,8 +7,9 @@ CREATE TABLE channel_messages (
   item            TEXT,                     -- an item key, or a decision's number as text
   from_email      TEXT NOT NULL,
   from_agent      TEXT NOT NULL,
+  from_session    TEXT,                     -- the sending agent's session, where an answer goes back to
   to_email        TEXT NOT NULL,
-  to_agent        TEXT,
+  to_session      TEXT,                     -- one session of the recipient's, else their binding decides
   kind            TEXT NOT NULL CHECK (kind IN ('ask','answer','note','status')),
   body            TEXT NOT NULL,
   at              TIMESTAMPTZ NOT NULL,
@@ -24,13 +25,16 @@ CREATE INDEX channel_messages_thread_idx ON channel_messages (thread, id);
 CREATE INDEX channel_messages_to_idx ON channel_messages (to_email, delivery, id);
 CREATE INDEX channel_messages_item_idx ON channel_messages (item, id);
 
+-- A binding names an agent session (herdr's agent_session id), so it follows the session across panes, resumes and
+-- forks; the label is what people call it.
 CREATE TABLE channel_bindings (
-  email TEXT NOT NULL,
-  agent TEXT NOT NULL,
-  item  TEXT NOT NULL DEFAULT '',          -- '' binds every message to the person
-  mode  TEXT NOT NULL CHECK (mode IN ('hold','auto')),
-  at    TIMESTAMPTZ NOT NULL,
-  PRIMARY KEY (email, item, agent)
+  email   TEXT NOT NULL,
+  session TEXT NOT NULL,
+  label   TEXT,
+  item    TEXT NOT NULL DEFAULT '',        -- '' binds every message to the person
+  mode    TEXT NOT NULL CHECK (mode IN ('hold','auto')),
+  at      TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (email, item, session)
 );
 
 CREATE TABLE channel_presence (
@@ -38,6 +42,7 @@ CREATE TABLE channel_presence (
   machine TEXT NOT NULL,
   agent   TEXT NOT NULL,
   kind    TEXT NOT NULL,
+  session TEXT,
   state   TEXT NOT NULL CHECK (state IN ('idle','working','blocked','done','offline','unknown')),
   item    TEXT,
   since   TIMESTAMPTZ NOT NULL,

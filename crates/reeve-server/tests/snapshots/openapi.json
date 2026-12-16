@@ -243,6 +243,13 @@
           "kind": {
             "type": "string"
           },
+          "session": {
+            "description": "herdr's agent_session id, when the agent reports one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "state": {
             "$ref": "#/components/schemas/AgentState"
           }
@@ -422,12 +429,16 @@
         "type": "object"
       },
       "BindAgent": {
-        "description": "`POST /api/v1/channel/bindings`: which of the caller's own agents takes messages, about one item or all.",
+        "description": "`POST /api/v1/channel/bindings`: which of the caller's own agent sessions takes messages, about one item or all.\nA session is herdr's agent_session id (a Claude session's UUID): the binding follows it across panes, resumes and\nforks.",
         "properties": {
-          "agent": {
-            "type": "string"
-          },
           "item": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "description": "What people call it.",
             "type": [
               "string",
               "null"
@@ -435,10 +446,13 @@
           },
           "mode": {
             "$ref": "#/components/schemas/BindingMode"
+          },
+          "session": {
+            "type": "string"
           }
         },
         "required": [
-          "agent",
+          "session",
           "mode"
         ],
         "type": "object"
@@ -573,9 +587,6 @@
       },
       "ChannelBindingDto": {
         "properties": {
-          "agent": {
-            "type": "string"
-          },
           "at": {
             "format": "date-time",
             "type": "string"
@@ -586,16 +597,25 @@
               "null"
             ]
           },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "mode": {
             "$ref": "#/components/schemas/BindingMode"
           },
           "person": {
             "type": "string"
+          },
+          "session": {
+            "type": "string"
           }
         },
         "required": [
           "person",
-          "agent",
+          "session",
           "mode",
           "at"
         ],
@@ -659,6 +679,13 @@
           "from_agent": {
             "type": "string"
           },
+          "from_session": {
+            "description": "The sending agent's session; an answer goes back to it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -681,7 +708,8 @@
           "to": {
             "type": "string"
           },
-          "to_agent": {
+          "to_session": {
+            "description": "One session of the recipient's; without it their binding decides.",
             "type": [
               "string",
               "null"
@@ -4150,6 +4178,12 @@
             "format": "date-time",
             "type": "string"
           },
+          "session": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "since": {
             "description": "When the state last changed, and when the bridge last reported.",
             "format": "date-time",
@@ -5387,9 +5421,6 @@
               },
               "value": {
                 "properties": {
-                  "agent": {
-                    "type": "string"
-                  },
                   "at": {
                     "format": "date-time",
                     "type": "string"
@@ -5400,16 +5431,25 @@
                       "null"
                     ]
                   },
+                  "label": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "mode": {
                     "$ref": "#/components/schemas/BindingMode"
                   },
                   "person": {
                     "type": "string"
+                  },
+                  "session": {
+                    "type": "string"
                   }
                 },
                 "required": [
                   "person",
-                  "agent",
+                  "session",
                   "mode",
                   "at"
                 ],
@@ -5538,6 +5578,13 @@
                   "from_agent": {
                     "type": "string"
                   },
+                  "from_session": {
+                    "description": "The sending agent's session; an answer goes back to it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "id": {
                     "format": "int64",
                     "type": "integer"
@@ -5560,7 +5607,8 @@
                   "to": {
                     "type": "string"
                   },
-                  "to_agent": {
+                  "to_session": {
+                    "description": "One session of the recipient's; without it their binding decides.",
                     "type": [
                       "string",
                       "null"
@@ -9466,9 +9514,6 @@
               "value": {
                 "items": {
                   "properties": {
-                    "agent": {
-                      "type": "string"
-                    },
                     "at": {
                       "format": "date-time",
                       "type": "string"
@@ -9479,16 +9524,25 @@
                         "null"
                       ]
                     },
+                    "label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "mode": {
                       "$ref": "#/components/schemas/BindingMode"
                     },
                     "person": {
                       "type": "string"
+                    },
+                    "session": {
+                      "type": "string"
                     }
                   },
                   "required": [
                     "person",
-                    "agent",
+                    "session",
                     "mode",
                     "at"
                   ],
@@ -9620,6 +9674,13 @@
                     "from_agent": {
                       "type": "string"
                     },
+                    "from_session": {
+                      "description": "The sending agent's session; an answer goes back to it.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "id": {
                       "format": "int64",
                       "type": "integer"
@@ -9642,7 +9703,8 @@
                     "to": {
                       "type": "string"
                     },
-                    "to_agent": {
+                    "to_session": {
+                      "description": "One session of the recipient's; without it their binding decides.",
                       "type": [
                         "string",
                         "null"
@@ -10800,6 +10862,12 @@
                       "format": "date-time",
                       "type": "string"
                     },
+                    "session": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "since": {
                       "description": "When the state last changed, and when the bridge last reported.",
                       "format": "date-time",
@@ -11927,6 +11995,13 @@
             "description": "The sending agent's label (herdr agent name or kind); `person` when a person writes.",
             "type": "string"
           },
+          "from_session": {
+            "description": "The sending agent's session (herdr's agent_session id), so an answer finds its way back.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "idempotency_key": {
             "type": [
               "string",
@@ -11945,7 +12020,8 @@
           "to": {
             "type": "string"
           },
-          "to_agent": {
+          "to_session": {
+            "description": "One session of the recipient's; an answer goes to the asking session without it.",
             "type": [
               "string",
               "null"
@@ -14385,7 +14461,7 @@
         "parameters": [
           {
             "in": "query",
-            "name": "agent",
+            "name": "session",
             "required": true,
             "schema": {
               "type": "string"

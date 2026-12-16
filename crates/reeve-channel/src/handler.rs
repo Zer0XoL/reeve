@@ -47,6 +47,15 @@ pub enum ChannelError {
     Db(#[from] sqlx::Error),
 }
 
+/// One agent in a bridge's presence report.
+pub struct ReportedAgent {
+    pub agent: String,
+    pub kind: String,
+    pub session: Option<String>,
+    pub state: AgentState,
+    pub item: Option<String>,
+}
+
 /// What sending answers: the message, and whether this call made it.
 pub struct Sent {
     pub message: Message,
@@ -56,11 +65,12 @@ pub struct Sent {
 /// A message to send, as the route or tool took it.
 pub struct Outgoing<'a> {
     pub to: &'a str,
-    pub to_agent: Option<&'a str>,
+    pub to_session: Option<&'a str>,
     pub item: Option<&'a str>,
     pub kind: MessageKind,
     pub body: &'a str,
     pub from_agent: &'a str,
+    pub from_session: Option<&'a str>,
     pub answers: Option<i64>,
     pub idempotency_key: Option<&'a str>,
 }
@@ -111,8 +121,9 @@ impl Channel {
         let new = domain::new_message(
             &from,
             out.from_agent,
+            out.from_session,
             out.to,
-            out.to_agent,
+            out.to_session,
             out.item,
             out.kind,
             out.body,
@@ -186,7 +197,8 @@ impl Channel {
     pub async fn bind(
         &self,
         ctx: &ChannelCtx,
-        agent: &str,
+        session: &str,
+        label: Option<&str>,
         item: Option<&str>,
         mode: BindingMode,
     ) -> Result<Binding, ChannelError> {
@@ -195,27 +207,28 @@ impl Channel {
         }
         let binding = Binding {
             email: normalise_email(&ctx.actor),
-            agent: domain::label(agent)?,
+            session: domain::label(session)?,
+            label: label.map(domain::label).transpose()?,
             item: item.map(str::to_string),
             mode,
             at: ctx.now,
         };
         let mut tx = self.pool.begin().await?;
         repo::bind(&mut tx, &binding).await?;
-        let payload = serde_json::json!({ "agent": binding.agent, "item": binding.item, "mode": repo::mode_word(mode) });
+        let payload = serde_json::json!({ "session": binding.session, "label": binding.label, "item": binding.item, "mode": repo::mode_word(mode) });
         self.record(&mut tx, ctx, binding.email.clone(), "bound", payload)
             .await?;
         tx.commit().await?;
         Ok(binding)
     }
 
-    pub async fn unbind(&self, ctx: &ChannelCtx, agent: &str, item: Option<&str>) -> Result<(), ChannelError> {
+    pub async fn unbind(&self, ctx: &ChannelCtx, session: &str, item: Option<&str>) -> Result<(), ChannelError> {
         let email = normalise_email(&ctx.actor);
         let mut tx = self.pool.begin().await?;
-        if !repo::unbind(&mut tx, &email, agent, item).await? {
+        if !repo::unbind(&mut tx, &email, session, item).await? {
             return Err(ChannelError::NotFound);
         }
-        let payload = serde_json::json!({ "agent": agent, "item": item });
+        let payload = serde_json::json!({ "session": session, "item": item });
         self.record(&mut tx, ctx, email, "unbound", payload).await?;
         tx.commit().await?;
         Ok(())
@@ -227,30 +240,53 @@ impl Channel {
         &self,
         ctx: &ChannelCtx,
         machine: &str,
-        agents: &[(String, String, AgentState, Option<String>)],
+        agents: &[ReportedAgent],
     ) -> Result<(), ChannelError> {
         let email = normalise_email(&ctx.actor);
         let machine = domain::label(machine)?;
-        for (agent, kind, _, _) in agents {
-            domain::label(agent)?;
-            domain::label(kind)?;
+        for a in agents {
+            domain::label(&a.agent)?;
+            domain::label(&a.kind)?;
+            a.session.as_deref().map(domain::label).transpose()?;
         }
         let mut tx = self.pool.begin().await?;
         let stored = repo::presence_of(&mut tx, &email, &machine).await?;
         let reported: Vec<(String, AgentState)> =
-            agents.iter().map(|(a, _, s, _)| (a.clone(), *s)).collect();
+            agents.iter().map(|a| (a.agent.clone(), a.state)).collect();
         let changed: Vec<String> = domain::presence_changes(&stored, &reported)
             .into_iter()
             .map(|(agent, _)| agent.to_string())
             .collect();
-        for (agent, kind, state, item) in agents {
-            let moved = changed.contains(agent);
-            repo::upsert_presence(&mut tx, &email, &machine, agent, kind, *state, item.as_deref(), moved, ctx.now)
-                .await?;
+        for a in agents {
+            let moved = changed.contains(&a.agent);
+            repo::upsert_presence(
+                &mut tx,
+                &email,
+                &machine,
+                &a.agent,
+                &a.kind,
+                a.session.as_deref(),
+                a.state,
+                a.item.as_deref(),
+                moved,
+                ctx.now,
+            )
+            .await?;
         }
         for gone in stored.iter().filter(|p| changed.contains(&p.agent) && !reported.iter().any(|(a, _)| a == &p.agent)) {
-            repo::upsert_presence(&mut tx, &email, &machine, &gone.agent, &gone.kind, AgentState::Offline, gone.item.as_deref(), true, ctx.now)
-                .await?;
+            repo::upsert_presence(
+                &mut tx,
+                &email,
+                &machine,
+                &gone.agent,
+                &gone.kind,
+                gone.session.as_deref(),
+                AgentState::Offline,
+                gone.item.as_deref(),
+                true,
+                ctx.now,
+            )
+            .await?;
         }
         tx.commit().await?;
         Ok(())

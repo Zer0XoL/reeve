@@ -42,11 +42,14 @@ same as MCP tools.
 
 ## Delivery
 
-A person binds their own agents, never someone else's:
+A person binds their own agent sessions, never someone else's. A session is herdr's `agent_session` id (for Claude, the
+session UUID), not a pane: the binding follows the session when it is resumed in another pane or forked, and an answer
+finds its way back to the session that asked (`from_session` on the ask becomes `to_session` on the answer).
 
-- `reeve channel bind <herdr-agent-name> [--item GRA-12] [--mode auto|hold]` says which local agent takes messages
-  about an item, or all messages to the person when no item is given. The binding is stored in Reeve, so any
-  client can show it, but only the bridge on that person's machine acts on it.
+- `reeve channel bind <session> [--label NAME] [--item GRA-12] [--mode auto|hold]` says which session takes messages
+  about an item, or all messages to the person when no item is given. Run inside herdr, `reeve channel bind --here`
+  reads the calling pane's session from herdr. The binding is stored in Reeve, so any client can show it, but only the
+  bridge on that person's machine acts on it.
 - **hold is the default.** A held message waits until its recipient releases it (`reeve channel release <id>`, or the API). **auto** delivers at once, and is the person's own choice per binding.
 - The bridge delivers only to an agent that is `idle` or `done`; to a `working` agent it waits, and to a `blocked`
   one it never sends (that is a person's dialog). After delivery it records `delivered`, with the herdr agent and the
@@ -59,7 +62,7 @@ notification (`herdr notification show`) when one arrives for its person.
 
 ## Presence
 
-The bridge reports each of its person's agents: herdr agent name, kind, state (`idle`, `working`, `blocked`, `done`,
+The bridge reports each of its person's agents: herdr agent name, kind, session, state (`idle`, `working`, `blocked`, `done`,
 `unknown`), the item it is bound to and when the state changed. Reeve keeps the latest per agent and the transitions
 for 14 days, so a client can draw flow over time. Presence is written by the bridge's own token for its own
 person only; it is not an activity entry, so state changes do not flood the activity log.

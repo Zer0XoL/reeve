@@ -8,7 +8,7 @@ use crate::{
 };
 use axum::{Json, extract::State};
 use chrono::{DateTime, Duration, Utc};
-use reeve_channel::{ChannelCtx, Message, MessageFilter, Outgoing};
+use reeve_channel::{ChannelCtx, Message, MessageFilter, Outgoing, ReportedAgent};
 use reeve_identity::Role;
 use reeve_protocol::*;
 use serde::Deserialize;
@@ -34,8 +34,9 @@ fn dto(m: Message) -> ChannelMessageDto {
         item: m.item,
         from: m.from_email,
         from_agent: m.from_agent,
+        from_session: m.from_session,
         to: m.to_email,
-        to_agent: m.to_agent,
+        to_session: m.to_session,
         kind: m.kind,
         body: m.body,
         at: m.at,
@@ -58,11 +59,12 @@ async fn send(
             &ctx(&c),
             Outgoing {
                 to: &b.to,
-                to_agent: b.to_agent.as_deref(),
+                to_session: b.to_session.as_deref(),
                 item: b.item.as_deref(),
                 kind: b.kind,
                 body: &b.body,
                 from_agent: &b.from_agent,
+                from_session: b.from_session.as_deref(),
                 answers: b.answers,
                 idempotency_key: b.idempotency_key.as_deref(),
             },
@@ -144,7 +146,8 @@ async fn delivery(
 fn binding_dto(b: reeve_channel::Binding) -> ChannelBindingDto {
     ChannelBindingDto {
         person: b.email,
-        agent: b.agent,
+        session: b.session,
+        label: b.label,
         item: b.item,
         mode: b.mode,
         at: b.at,
@@ -176,7 +179,7 @@ async fn bind(
 ) -> Result<Json<Response<ChannelBindingDto>>, AppError> {
     let bound = s
         .channel
-        .bind(&ctx(&c), &b.agent, b.item.as_deref(), b.mode)
+        .bind(&ctx(&c), &b.session, b.label.as_deref(), b.item.as_deref(), b.mode)
         .await?;
     Ok(ok(binding_dto(bound)))
 }
@@ -184,7 +187,7 @@ async fn bind(
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct UnbindQuery {
-    pub agent: String,
+    pub session: String,
     pub item: Option<String>,
 }
 
@@ -194,7 +197,7 @@ async fn unbind(
     c: Caller,
     ApiQuery(q): ApiQuery<UnbindQuery>,
 ) -> Result<Json<Response<Vec<ChannelBindingDto>>>, AppError> {
-    s.channel.unbind(&ctx(&c), &q.agent, q.item.as_deref()).await?;
+    s.channel.unbind(&ctx(&c), &q.session, q.item.as_deref()).await?;
     let mine = s.channel.bindings(Some(&c.0.email)).await?;
     Ok(ok(mine.into_iter().map(binding_dto).collect()))
 }
@@ -208,7 +211,13 @@ async fn report_presence(
     let agents: Vec<_> = b
         .agents
         .into_iter()
-        .map(|a| (a.agent, a.kind, a.state, a.item))
+        .map(|a| ReportedAgent {
+            agent: a.agent,
+            kind: a.kind,
+            session: a.session,
+            state: a.state,
+            item: a.item,
+        })
         .collect();
     s.channel.report_presence(&ctx(&c), &b.machine, &agents).await?;
     presence_all(&s).await
@@ -223,6 +232,7 @@ async fn presence_all(s: &AppState) -> Result<Json<Response<Vec<PresenceDto>>>, 
             machine: p.machine,
             agent: p.agent,
             kind: p.kind,
+            session: p.session,
             state: p.state,
             item: p.item,
             since: p.since,

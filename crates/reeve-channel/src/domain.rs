@@ -38,8 +38,10 @@ pub struct NewMessage {
     pub item: Option<String>,
     pub from_email: String,
     pub from_agent: String,
+    /// The sending agent's session; an answer goes back to it.
+    pub from_session: Option<String>,
     pub to_email: String,
-    pub to_agent: Option<String>,
+    pub to_session: Option<String>,
     pub kind: MessageKind,
     pub body: String,
 }
@@ -53,8 +55,10 @@ pub struct Message {
     pub item: Option<String>,
     pub from_email: String,
     pub from_agent: String,
+    /// The sending agent's session; an answer goes back to it.
+    pub from_session: Option<String>,
     pub to_email: String,
-    pub to_agent: Option<String>,
+    pub to_session: Option<String>,
     pub kind: MessageKind,
     pub body: String,
     pub at: DateTime<Utc>,
@@ -67,7 +71,9 @@ pub struct Message {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Binding {
     pub email: String,
-    pub agent: String,
+    /// herdr's agent_session id: the binding follows the session across panes, resumes and forks.
+    pub session: String,
+    pub label: Option<String>,
     /// `None` binds every message to the person.
     pub item: Option<String>,
     pub mode: BindingMode,
@@ -80,6 +86,7 @@ pub struct Presence {
     pub machine: String,
     pub agent: String,
     pub kind: String,
+    pub session: Option<String>,
     pub state: AgentState,
     pub item: Option<String>,
     pub since: DateTime<Utc>,
@@ -100,14 +107,15 @@ pub fn label(value: &str) -> Result<String, Refusal> {
     }
 }
 
-/// The rules of a new message from `from` (an email). `answers_to` is the message it answers, loaded by the
-/// handler when the body names one.
+/// The rules of a new message from `from` (an email). `answers` is the message it answers, loaded by the handler
+/// when the body names one; an answer goes to the session that asked unless it names another.
 #[allow(clippy::too_many_arguments)]
 pub fn new_message(
     from: &str,
     from_agent: &str,
+    from_session: Option<&str>,
     to: &str,
-    to_agent: Option<&str>,
+    to_session: Option<&str>,
     item: Option<&str>,
     kind: MessageKind,
     body: &str,
@@ -138,8 +146,12 @@ pub fn new_message(
             .or_else(|| item.map(str::to_string)),
         from_email: normalise_email(from),
         from_agent: label(from_agent)?,
+        from_session: from_session.map(label).transpose()?,
         to_email,
-        to_agent: to_agent.map(label).transpose()?,
+        to_session: match to_session {
+            Some(session) => Some(label(session)?),
+            None => answers.and_then(|m| m.from_session.clone()),
+        },
         kind,
         body: body.to_string(),
     })
@@ -182,7 +194,7 @@ pub fn report_delivery(
 /// The binding that takes a message: the recipient's binding for its item, else their catch-all.
 pub fn binding_for<'a>(message: &Message, bindings: &'a [Binding]) -> Option<&'a Binding> {
     let mine = |b: &&Binding| b.email == message.to_email;
-    let named = |b: &&Binding| message.to_agent.as_deref().is_none_or(|a| a == b.agent);
+    let named = |b: &&Binding| message.to_session.as_deref().is_none_or(|s| s == b.session);
     bindings
         .iter()
         .filter(mine)
@@ -264,8 +276,9 @@ mod tests {
             item: Some("GRA-12".into()),
             from_email: "ada@example.com".into(),
             from_agent: "claude".into(),
+            from_session: Some("s-ada".into()),
             to_email: to.into(),
-            to_agent: None,
+            to_session: None,
             kind,
             body: "Which table holds it?".into(),
             at: at(),
@@ -276,10 +289,11 @@ mod tests {
         }
     }
 
-    fn binding(item: Option<&str>, agent: &str, mode: BindingMode) -> Binding {
+    fn binding(item: Option<&str>, session: &str, mode: BindingMode) -> Binding {
         Binding {
             email: "bo@example.com".into(),
-            agent: agent.into(),
+            session: session.into(),
+            label: None,
             item: item.map(str::to_string),
             mode,
             at: at(),
@@ -289,7 +303,7 @@ mod tests {
     #[test]
     fn a_message_needs_a_body_a_recipient_and_labels_a_prompt_cannot_misread() {
         let send = |body: &str, agent: &str, to: &str| {
-            new_message("Ada@Example.com", agent, to, None, None, MessageKind::Note, body, None)
+            new_message("Ada@Example.com", agent, None, to, None, None, MessageKind::Note, body, None)
         };
         assert_eq!(send("  ", "claude", "bo@example.com"), Err(Refusal::EmptyBody));
         assert_eq!(
@@ -311,6 +325,7 @@ mod tests {
             new_message(
                 "bo@example.com",
                 "codex",
+                Some("s-bo"),
                 "ada@example.com",
                 None,
                 Some("GRA-99"),
@@ -322,6 +337,9 @@ mod tests {
         assert_eq!(answer(None), Err(Refusal::AnswerWithoutAsk));
         let ok = answer(Some(&ask)).unwrap();
         assert_eq!((ok.answers, ok.item.as_deref()), (Some(4), Some("GRA-12")));
+        // Back to the session that asked, and the answering session is kept for the next round.
+        assert_eq!(ok.to_session.as_deref(), Some("s-ada"));
+        assert_eq!(ok.from_session.as_deref(), Some("s-bo"));
         assert_eq!(thread_of(Some(&ask), 9), 1);
         assert_eq!(thread_of(None, 9), 9);
     }
@@ -359,13 +377,13 @@ mod tests {
             binding(Some("GRA-12"), "gra12", BindingMode::Auto),
         ];
         let mut m = message(1, MessageKind::Ask, "bo@example.com", None);
-        assert_eq!(binding_for(&m, &bindings).unwrap().agent, "gra12");
+        assert_eq!(binding_for(&m, &bindings).unwrap().session, "gra12");
         m.item = Some("GRA-7".into());
-        assert_eq!(binding_for(&m, &bindings).unwrap().agent, "main");
-        m.to_agent = Some("other".into());
+        assert_eq!(binding_for(&m, &bindings).unwrap().session, "main");
+        m.to_session = Some("other".into());
         assert!(binding_for(&m, &bindings).is_none());
         m.to_email = "cy@example.com".into();
-        m.to_agent = None;
+        m.to_session = None;
         assert!(binding_for(&m, &bindings).is_none());
     }
 
@@ -389,6 +407,7 @@ mod tests {
             machine: "laptop".into(),
             agent: agent.into(),
             kind: "claude".into(),
+            session: None,
             state,
             item: None,
             since: at(),

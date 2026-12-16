@@ -1665,6 +1665,8 @@ export interface components {
             agent: string;
             item?: string | null;
             kind: string;
+            /** @description herdr's agent_session id, when the agent reports one. */
+            session?: string | null;
             state: components["schemas"]["AgentState"];
         };
         /**
@@ -1730,11 +1732,17 @@ export interface components {
             item: components["schemas"]["ItemType"];
             key: components["schemas"]["Key"];
         };
-        /** @description `POST /api/v1/channel/bindings`: which of the caller's own agents takes messages, about one item or all. */
+        /**
+         * @description `POST /api/v1/channel/bindings`: which of the caller's own agent sessions takes messages, about one item or all.
+         *     A session is herdr's agent_session id (a Claude session's UUID): the binding follows it across panes, resumes and
+         *     forks.
+         */
         BindAgent: {
-            agent: string;
             item?: string | null;
+            /** @description What people call it. */
+            label?: string | null;
             mode: components["schemas"]["BindingMode"];
+            session: string;
         };
         /**
          * @description How a binding delivers: `hold` waits for a release, `auto` delivers at once.
@@ -1786,12 +1794,13 @@ export interface components {
             title: string;
         };
         ChannelBindingDto: {
-            agent: string;
             /** Format: date-time */
             at: string;
             item?: string | null;
+            label?: string | null;
             mode: components["schemas"]["BindingMode"];
             person: string;
+            session: string;
         };
         /**
          * @description Where a message is on its way to the recipient's agent.
@@ -1816,6 +1825,8 @@ export interface components {
             failure?: string | null;
             from: string;
             from_agent: string;
+            /** @description The sending agent's session; an answer goes back to it. */
+            from_session?: string | null;
             /** Format: int64 */
             id: number;
             /** @description The item it is about, by key (a decision as its number). */
@@ -1827,7 +1838,8 @@ export interface components {
              */
             thread: number;
             to: string;
-            to_agent?: string | null;
+            /** @description One session of the recipient's; without it their binding decides. */
+            to_session?: string | null;
         };
         /** @description One thread: its messages oldest first, and whether an ask in it is unanswered. */
         ChannelThreadDto: {
@@ -2933,6 +2945,7 @@ export interface components {
             person: string;
             /** Format: date-time */
             seen: string;
+            session?: string | null;
             /**
              * Format: date-time
              * @description When the state last changed, and when the bridge last reported.
@@ -3313,12 +3326,13 @@ export interface components {
             /** @enum {string} */
             outcome: "ok";
             value: {
-                agent: string;
                 /** Format: date-time */
                 at: string;
                 item?: string | null;
+                label?: string | null;
                 mode: components["schemas"]["BindingMode"];
                 person: string;
+                session: string;
             };
         } | {
             /** @enum {string} */
@@ -3363,6 +3377,8 @@ export interface components {
                 failure?: string | null;
                 from: string;
                 from_agent: string;
+                /** @description The sending agent's session; an answer goes back to it. */
+                from_session?: string | null;
                 /** Format: int64 */
                 id: number;
                 /** @description The item it is about, by key (a decision as its number). */
@@ -3374,7 +3390,8 @@ export interface components {
                  */
                 thread: number;
                 to: string;
-                to_agent?: string | null;
+                /** @description One session of the recipient's; without it their binding decides. */
+                to_session?: string | null;
             };
         } | {
             /** @enum {string} */
@@ -4637,12 +4654,13 @@ export interface components {
             /** @enum {string} */
             outcome: "ok";
             value: {
-                agent: string;
                 /** Format: date-time */
                 at: string;
                 item?: string | null;
+                label?: string | null;
                 mode: components["schemas"]["BindingMode"];
                 person: string;
+                session: string;
             }[];
         } | {
             /** @enum {string} */
@@ -4686,6 +4704,8 @@ export interface components {
                 failure?: string | null;
                 from: string;
                 from_agent: string;
+                /** @description The sending agent's session; an answer goes back to it. */
+                from_session?: string | null;
                 /** Format: int64 */
                 id: number;
                 /** @description The item it is about, by key (a decision as its number). */
@@ -4697,7 +4717,8 @@ export interface components {
                  */
                 thread: number;
                 to: string;
-                to_agent?: string | null;
+                /** @description One session of the recipient's; without it their binding decides. */
+                to_session?: string | null;
             }[];
         } | {
             /** @enum {string} */
@@ -5036,6 +5057,7 @@ export interface components {
                 person: string;
                 /** Format: date-time */
                 seen: string;
+                session?: string | null;
                 /**
                  * Format: date-time
                  * @description When the state last changed, and when the bridge last reported.
@@ -5383,11 +5405,14 @@ export interface components {
             body: string;
             /** @description The sending agent's label (herdr agent name or kind); `person` when a person writes. */
             from_agent: string;
+            /** @description The sending agent's session (herdr's agent_session id), so an answer finds its way back. */
+            from_session?: string | null;
             idempotency_key?: string | null;
             item?: string | null;
             kind: components["schemas"]["MessageKind"];
             to: string;
-            to_agent?: string | null;
+            /** @description One session of the recipient's; an answer goes to the asking session without it. */
+            to_session?: string | null;
         };
         /**
          * @description `POST /stories/{key}/promise`, `POST /epics/{key}/promise`. A date or a shortcut, not both; neither changes only
@@ -7026,7 +7051,7 @@ export interface operations {
     unbind: {
         parameters: {
             query: {
-                agent: string;
+                session: string;
                 item?: string;
             };
             header?: never;
