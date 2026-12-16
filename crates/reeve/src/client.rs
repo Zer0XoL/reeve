@@ -245,6 +245,14 @@ impl Client {
     pub async fn delete<T: DeserializeOwned>(&self, path: &str) -> anyhow::Result<Outcome<T>> {
         self.call(reqwest::Method::DELETE, path, &[], None).await
     }
+    /// DELETE with query parameters, encoded by reqwest.
+    pub async fn delete_query<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+    ) -> anyhow::Result<Outcome<T>> {
+        self.call(reqwest::Method::DELETE, path, query, None).await
+    }
     pub async fn patch<T: DeserializeOwned>(
         &self,
         path: &str,

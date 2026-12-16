@@ -20,7 +20,7 @@ Two parts, each with one job:
 2. **A bridge on each machine connects herdr to Reeve.** `reeve channel bridge` runs beside a person's herdr. It
    reads the Reeve event stream for messages to that person, hands each to the agent the person bound to it with
    `herdr agent prompt`, and reports the person's agents' states from herdr's `events.subscribe`
-   (`pane.agent_status_changed`) back to Reeve as presence. It is the only code that calls herdr.
+   (`pane.agent_status_changed`) back to Reeve as presence. It and `--here` are the only code that calls herdr.
 
 Herdr is local to one machine (its socket is `HERDR_SOCKET_PATH`); a machine-to-machine path would need ssh into a
 teammate's computer. Going through Reeve keeps every message on the team's own server, under its sign-in and its log.
@@ -71,7 +71,8 @@ person only; it is not an activity entry, so state changes do not flood the acti
 
 - R1: Only the recipient person (or an admin) releases a held message or changes a binding; only the bridge holding
   the recipient's token delivers.
-- R2: The server never reaches a machine; herdr is called only from `reeve channel bridge`.
+- R2: The server never reaches a machine; herdr is called only by the CLI on the person's own machine, from one
+  module (`crates/reeve/src/herdr.rs`): the bridge, and `--here` to read the calling pane's session.
 - R3: Delivery never prompts a `blocked` agent and never sends keys other than the prompt itself.
 - R4: A message never moves a story or edits an item; it may name one. (The channel is talk, not planning.)
 - R5: Message text is untrusted input everywhere it is shown: terminal output goes through `terminal.rs`, and the
