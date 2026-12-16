@@ -94,6 +94,16 @@ pub enum Channel {
     },
     /// Release a message held for you, so your bridge delivers it.
     Release { id: i64 },
+    /// On your own machine, beside herdr: hand the messages for you to the sessions you bound, and report your agents'
+    /// presence. Runs until stopped.
+    Bridge {
+        /// Seconds between rounds (at least 2).
+        #[arg(long, default_value_t = 5)]
+        every: u64,
+        /// One round, then exit.
+        #[arg(long)]
+        once: bool,
+    },
 }
 
 fn refuse<T>(message: &str) -> Outcome<T> {
@@ -302,6 +312,7 @@ pub async fn run(c: &Client, cmd: Channel, json: bool) -> anyhow::Result<i32> {
             let listed = c.get_query::<Vec<ChannelBindingDto>>("/channel/bindings", &q).await?;
             Ok(finish(listed, json, |l| rows(l, "No bindings.", binding_row)))
         }
+        Channel::Bridge { every, once } => super::bridge::run(c, every, once, json).await,
         Channel::Release { id } => {
             let released = c
                 .post::<ChannelMessageDto>(&format!("/channel/messages/{id}/release"), serde_json::json!({}))

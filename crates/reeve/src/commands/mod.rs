@@ -15,6 +15,7 @@ pub mod story;
 pub mod template;
 pub mod update;
 pub mod war_room;
+pub mod bridge;
 pub mod channel;
 use crate::client::{Client, Outcome};
 use crate::glyphs::Level;

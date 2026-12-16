@@ -253,6 +253,13 @@ impl Client {
     ) -> anyhow::Result<Outcome<T>> {
         self.call(reqwest::Method::DELETE, path, query, None).await
     }
+    pub async fn put<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: serde_json::Value,
+    ) -> anyhow::Result<Outcome<T>> {
+        self.call(reqwest::Method::PUT, path, &[], Some(body)).await
+    }
     pub async fn patch<T: DeserializeOwned>(
         &self,
         path: &str,

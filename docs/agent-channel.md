@@ -18,9 +18,10 @@ Two parts, each with one job:
    identity, an activity log and an event stream; the channel adds one context, `reeve-channel`, that stores messages
    and agent presence. Reeve never talks to herdr: the server holds no machine access.
 2. **A bridge on each machine connects herdr to Reeve.** `reeve channel bridge` runs beside a person's herdr. It
-   reads the Reeve event stream for messages to that person, hands each to the agent the person bound to it with
-   `herdr agent prompt`, and reports the person's agents' states from herdr's `events.subscribe`
-   (`pane.agent_status_changed`) back to Reeve as presence. It and `--here` are the only code that calls herdr.
+   reads the person's inbox in Reeve every few seconds, hands each message to the session the person bound to it with
+   `herdr agent prompt`, and reports the person's agents' states from `herdr agent list` back to Reeve as presence.
+   (Polling first: it survives restarts of either side with no resume state; herdr's `events.subscribe` and Reeve's
+   event stream can replace it later.) It and `--here` are the only code that calls herdr.
 
 Herdr is local to one machine (its socket is `HERDR_SOCKET_PATH`); a machine-to-machine path would need ssh into a
 teammate's computer. Going through Reeve keeps every message on the team's own server, under its sign-in and its log.
@@ -85,9 +86,10 @@ person only; it is not an activity entry, so state changes do not flood the acti
 1. Protocol types, the `reeve-channel` crate (messages, bindings, presence), migrations, API routes, activity entries,
    OpenAPI snapshot. An ADR (kb/ADR-0034) for the fourth context and R1 to R5.
 2. CLI: `send`, `ls`, `show`, `bind`, `unbind`, `bindings`, `release`; sessions bound instead of agents.
-3. `reeve channel bridge`: event stream in, `herdr agent prompt` out, `events.subscribe` presence back.
+3. `reeve channel bridge [--every SECONDS] [--once]`: inbox in, `herdr agent prompt` out, `herdr agent list` presence
+   back; one delivery per pane per round; held and unbound messages notified once through `herdr notification`.
 4. MCP tools for send, list and show, with the tool-list snapshot.
 
-Done: 1 and 2, with kb/ADR-0034 (proposed) and the architecture standard's fourth context.
+Done: 1, 2 and 3, with kb/ADR-0034 (proposed) and the architecture standard's fourth context.
 
 Each step is a draft PR, tested before it is pushed.
