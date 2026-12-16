@@ -33,6 +33,13 @@ pub enum HerdrError {
     Unreadable(String),
 }
 
+impl HerdrError {
+    /// herdr no longer knows the pane or agent named: it closed or moved.
+    pub fn agent_gone(&self) -> bool {
+        matches!(self, HerdrError::Refused(why) if why.starts_with("agent_not_found") || why.starts_with("pane_not_found"))
+    }
+}
+
 /// Where herdr's socket is: the one named, else the pane's, else the default session's.
 pub fn socket_path(named: Option<&Path>) -> PathBuf {
     if let Some(p) = named {
@@ -164,7 +171,13 @@ pub async fn here() -> Option<Agent> {
         return None;
     }
     let pane = std::env::var("HERDR_PANE_ID").ok()?;
-    agent(&socket_path(None), &pane)
+    let socket = socket_path(None);
+    // A pane moved to another tab or workspace gets a new id; herdr still resolves the old one for panes, not agents.
+    let current = request(&socket, "pane.get", serde_json::json!({ "pane_id": pane }))
+        .await
+        .ok()?;
+    let pane = current["pane"]["pane_id"].as_str()?.to_string();
+    agent(&socket, &pane)
         .await
         .ok()
         .flatten()

@@ -224,6 +224,10 @@ impl Agents {
             PaneEvent::Updated { pane, agent: Some(a) } => {
                 let freed = matches!(a.status.as_str(), "idle" | "done")
                     && self.0.get(&pane).is_none_or(|old| old.status != a.status);
+                // A session lives in one pane: one that moved leaves its old pane id behind.
+                if a.session.is_some() {
+                    self.0.retain(|p, old| *p == pane || old.session != a.session);
+                }
                 self.0.insert(pane, a);
                 freed
             }
@@ -248,7 +252,7 @@ async fn round(
     socket: &Path,
     agents: &[Agent],
     notified: &mut HashSet<i64>,
-) -> anyhow::Result<Result<(), Outcome<()>>> {
+) -> anyhow::Result<Result<bool, Outcome<()>>> {
     let bindings = match c
         .get_query::<Vec<ChannelBindingDto>>("/channel/bindings", &[("person", me.to_string())])
         .await?
@@ -263,6 +267,8 @@ async fn round(
         Outcome::Ok(m) => m,
         other => return Ok(Err(other.failure().expect("not ok"))),
     };
+    // Whether herdr's agents must be read again before the next round.
+    let mut stale = false;
     for step in plan(&inbox, &bindings, agents, notified) {
         match step {
             Step::Notify { id, title, body } => {
@@ -273,6 +279,12 @@ async fn round(
             }
             Step::Deliver { id, pane, label, text } => {
                 let report = match herdr::prompt(socket, &pane, &text).await {
+                    // The pane went away or moved since herdr was last read: the next round, on fresh agents, retries.
+                    Err(e) if e.agent_gone() => {
+                        crate::terminal::err(&format!("#{id}: {e}; trying again"));
+                        stale = true;
+                        continue;
+                    }
                     Ok(()) => ReportDelivery {
                         delivered: true,
                         agent: Some(label.clone()),
@@ -299,7 +311,7 @@ async fn round(
             }
         }
     }
-    Ok(Ok(()))
+    Ok(Ok(stale))
 }
 
 /// Runs until stopped, or one round with `once`.
@@ -326,7 +338,7 @@ pub async fn run(
     }
     if once {
         return Ok(match round(c, &me, &socket, &agents.list(), &mut notified).await? {
-            Ok(()) => 0,
+            Ok(_) => 0,
             Err(o) => finish(o, json, |_| String::new()),
         });
     }
@@ -364,9 +376,22 @@ pub async fn run(
                 Some(event) = panes.recv() => { agents.apply(event); }
             }
         }
-        let _ = first;
+        // The reconciliation reads herdr again too, as does a round that found a pane gone.
+        if matches!(first, Wake::Tick) {
+            match herdr::agents(&socket).await {
+                Ok(list) => read_all(&mut agents, list),
+                Err(e) => crate::terminal::err(&format!("herdr: {e}")),
+            }
+        }
         match round(c, &me, &socket, &agents.list(), &mut notified).await {
-            Ok(Ok(())) => {}
+            Ok(Ok(false)) => {}
+            Ok(Ok(true)) => match herdr::agents(&socket).await {
+                Ok(list) => {
+                    read_all(&mut agents, list);
+                    let _ = wake_tx.try_send(Wake::Herdr);
+                }
+                Err(e) => crate::terminal::err(&format!("herdr: {e}")),
+            },
             Ok(Err(o)) => break Ok(finish(o, json, |_| String::new())),
             Err(e) => crate::terminal::err(&format!("reeve: {e:#}")),
         }
@@ -507,6 +532,28 @@ mod tests {
         assert_eq!(agents.list().len(), 1);
         assert!(!agents.apply(PaneEvent::Closed { pane: "w1:p1".into() }));
         assert!(agents.list().is_empty());
+    }
+
+    #[test]
+    fn a_session_that_moved_pane_is_known_only_by_its_new_pane() {
+        let mut agents = Agents::default();
+        let at = |pane: &str| PaneEvent::Updated {
+            pane: pane.into(),
+            agent: Some(agent(pane, "s1", "idle")),
+        };
+        agents.apply(at("w1:p1"));
+        agents.apply(at("w2:p1"));
+        let list = agents.list();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].pane, "w2:p1");
+    }
+
+    #[test]
+    fn only_a_missing_pane_or_agent_counts_as_gone() {
+        use crate::herdr::HerdrError;
+        assert!(HerdrError::Refused("agent_not_found: agent target w1:p2 not found".into()).agent_gone());
+        assert!(!HerdrError::Refused("agent_blocked: waiting".into()).agent_gone());
+        assert!(!HerdrError::Unreachable("s".into(), "e".into()).agent_gone());
     }
 
     #[test]
