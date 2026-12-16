@@ -1,7 +1,7 @@
 ---
 id: kb/ADR-0034
 title: "ADR-0034: Team members' agents talk through a fourth context, the agent channel, and a bridge on each machine is the only code that reaches herdr"
-description: "We propose that messages between team members' agents are stored by Reeve in a fourth context, reeve-channel, tied to items and people and carried by the activity log, that a person binds their own agent sessions (herdr's agent_session ids) to receive them, held until released unless the binding is auto, and that only the CLI on the person's own machine calls herdr, because Reeve already knows who owns what and has sign-in, a log and an event stream, while herdr is local to one machine."
+description: "We propose that messages between team members' agents are stored by Reeve in a fourth context, reeve-channel, tied to items and people and carried by the activity log, that a person binds their own agent sessions (herdr's agent_session ids) to receive them, held until released unless the binding is auto, that only what someone chooses to send crosses the channel, and that only the CLI on the person's own machine calls herdr, because Reeve already knows who owns what and has sign-in, a log and an event stream, while herdr is local to one machine."
 tags: [adr, reeve, channel, agents, herdr, security]
 status: proposed
 date: 2026-12-16
@@ -36,7 +36,7 @@ streams the log (`GET /api/v1/events`). The architecture standard allows three c
 ## Facts relied on
 - F1 The event stream polls the committed activity log; a write that records an activity entry reaches every stream with no new mechanism — source: `crates/reeve-server/src/routes/events.rs`; lore/knowledge/general/architecture.md.
 - F2 Activity is written through ports its consumers define, implemented by `reeve-activity` — source: kb/ADR-0010; `crates/reeve-activity/src/repo.rs`.
-- F3 herdr reports each agent's session id (`agent_session.value`), its state, and state changes through `events.subscribe` (`pane.agent_status_changed`), and prompts an agent with `agent.prompt` — source: `herdr api schema`; `herdr agent get`.
+- F3 herdr reports each agent's session id (`agent_session.value`) and its state, and streams pane changes to a local subscriber through `events.subscribe` (`pane.agent_status_changed`), and prompts an agent with `agent.prompt` — source: `herdr api schema`; `herdr agent get`.
 - F4 A herdr session id survives a resume in another pane and is carried by a fork's new session through `--resume` — source: herdr's `agent_session` on resumed panes.
 
 ## Considered options
@@ -46,7 +46,7 @@ streams the log (`GET /api/v1/events`). The architecture standard allows three c
 - **A fourth context in Reeve and a bridge per machine** (chosen): messages live with the items they are about, under Reeve's sign-in and log; machines are reached only by their owners' own CLI.
 
 ## Decision
-We propose a fourth context, `reeve-channel` (migrations 4xxx), that stores messages, bindings and presence, and a
+We propose a fourth context, `reeve-channel` (migrations 4xxx), that stores messages and bindings, and a
 bridge in the CLI on each machine, because Reeve already holds ownership, sign-in and a streamed log (F1, F2), while
 herdr is local to one machine (F3).
 
@@ -56,12 +56,14 @@ herdr is local to one machine (F3).
 - **R4** A message MUST NOT move a story or edit an item; it MAY name one.
 - **R5** Message text MUST be treated as untrusted wherever it is shown or delivered: terminal output goes through `terminal.rs`, and a delivered prompt says it comes from a teammate's agent.
 - **R6** A binding MUST name a session (herdr's `agent_session` id), not a pane, and an answer MUST go to the session that asked unless it names another (F4).
-- **R7** Each message write MUST record its activity entry last, inside its transaction; presence MUST NOT write activity entries.
+- **R7** Only what someone chose to send MUST leave a machine: a message, a binding, a release and the receipt of a delivered message. The bridge MUST NOT report a session's screen, output or state, or list a person's agents, to Reeve or to anyone; it reads herdr only to decide when to deliver.
+- **R8** Each channel write MUST record its activity entry last, inside its transaction.
 
 ## Consequences
 - The architecture standard's "three contexts" becomes four; `reeve-activity` implements one more consumer port.
 - Agents can talk without a person relaying, and every exchange is tied to an item and logged.
 - A teammate's agent can put text in front of your agent; holding by default and R5 keep a person in the loop until they choose `auto`.
+- Nobody can see what a teammate's agents are doing through the channel (R7): it shows who waits on whom only as unanswered asks, which someone sent.
 - Message bodies are stored like comments and fall under the instance's privacy notice (kb/ADR-0019).
 
 ## Assumptions and invalidation triggers

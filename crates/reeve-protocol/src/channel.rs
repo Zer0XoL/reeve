@@ -1,5 +1,5 @@
 //! Agent channel wire types (docs/agent-channel.md): messages between team members' agents about Reeve items, the
-//! bindings that say which local agent takes them, and the agents' presence.
+//! bindings that say which of the recipient's sessions takes them. Only what someone sends crosses it (kb/ADR-0034).
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -37,19 +37,6 @@ pub enum ChannelDelivery {
 pub enum BindingMode {
     Hold,
     Auto,
-    #[serde(other)]
-    Unknown,
-}
-
-/// An agent's state as herdr reports it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum AgentState {
-    Idle,
-    Working,
-    Blocked,
-    Done,
-    Offline,
     #[serde(other)]
     Unknown,
 }
@@ -136,45 +123,4 @@ pub struct ReportDelivery {
     pub delivered: bool,
     pub agent: Option<String>,
     pub failure: Option<String>,
-}
-
-/// `PUT /api/v1/channel/presence`: the caller's agents on one machine, as their bridge sees them now.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct ReportPresence {
-    pub machine: String,
-    pub agents: Vec<AgentPresence>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct AgentPresence {
-    pub agent: String,
-    pub kind: String,
-    /// herdr's agent_session id, when the agent reports one.
-    pub session: Option<String>,
-    pub state: AgentState,
-    pub item: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct PresenceDto {
-    pub person: String,
-    pub machine: String,
-    pub agent: String,
-    pub kind: String,
-    pub session: Option<String>,
-    pub state: AgentState,
-    pub item: Option<String>,
-    /// When the state last changed, and when the bridge last reported.
-    pub since: DateTime<Utc>,
-    pub seen: DateTime<Utc>,
-}
-
-/// One state change, for flow over time.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
-pub struct PresenceChangeDto {
-    pub person: String,
-    pub machine: String,
-    pub agent: String,
-    pub state: AgentState,
-    pub at: DateTime<Utc>,
 }

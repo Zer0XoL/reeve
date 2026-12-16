@@ -1,8 +1,8 @@
 //! The channel's tables. Mutations take the caller's transaction, so a message and its activity entry commit
 //! together; reads take the pool.
-use crate::domain::{Binding, Message, NewMessage, Presence};
-use chrono::{DateTime, Duration, Utc};
-use reeve_protocol::{AgentState, BindingMode, ChannelDelivery, MessageKind};
+use crate::domain::{Binding, Message, NewMessage};
+use chrono::{DateTime, Utc};
+use reeve_protocol::{BindingMode, ChannelDelivery, MessageKind};
 use sqlx::{PgPool, Postgres, Row, Transaction, postgres::PgRow};
 
 const MESSAGE_COLUMNS: &str = "id, thread, answers, item, from_email, from_agent, from_session, to_email, to_session, kind, body, at, \
@@ -50,28 +50,6 @@ pub(crate) fn mode_word(m: BindingMode) -> &'static str {
     match m {
         BindingMode::Auto => "auto",
         _ => "hold",
-    }
-}
-
-fn state(s: &str) -> AgentState {
-    match s {
-        "idle" => AgentState::Idle,
-        "working" => AgentState::Working,
-        "blocked" => AgentState::Blocked,
-        "done" => AgentState::Done,
-        "offline" => AgentState::Offline,
-        _ => AgentState::Unknown,
-    }
-}
-
-pub(crate) fn state_word(s: AgentState) -> &'static str {
-    match s {
-        AgentState::Idle => "idle",
-        AgentState::Working => "working",
-        AgentState::Blocked => "blocked",
-        AgentState::Done => "done",
-        AgentState::Offline => "offline",
-        AgentState::Unknown => "unknown",
     }
 }
 
@@ -300,123 +278,4 @@ pub(crate) async fn unbind(
         .execute(&mut **tx)
         .await?;
     Ok(done.rows_affected() > 0)
-}
-
-fn presence(row: &PgRow) -> Result<Presence, sqlx::Error> {
-    Ok(Presence {
-        email: row.try_get("email")?,
-        machine: row.try_get("machine")?,
-        agent: row.try_get("agent")?,
-        kind: row.try_get("kind")?,
-        session: row.try_get("session")?,
-        state: state(row.try_get::<&str, _>("state")?),
-        item: row.try_get("item")?,
-        since: row.try_get("since")?,
-        seen: row.try_get("seen")?,
-    })
-}
-
-pub(crate) async fn presence_of(
-    tx: &mut Transaction<'_, Postgres>,
-    email: &str,
-    machine: &str,
-) -> Result<Vec<Presence>, sqlx::Error> {
-    sqlx::query(
-        "SELECT email, machine, agent, kind, session, state, item, since, seen FROM channel_presence \
-         WHERE email = $1 AND machine = $2 FOR UPDATE",
-    )
-    .bind(email)
-    .bind(machine)
-    .fetch_all(&mut **tx)
-    .await?
-    .iter()
-    .map(presence)
-    .collect()
-}
-
-pub(crate) async fn all_presence(pool: &PgPool) -> Result<Vec<Presence>, sqlx::Error> {
-    sqlx::query(
-        "SELECT email, machine, agent, kind, session, state, item, since, seen FROM channel_presence \
-         ORDER BY email, machine, agent",
-    )
-    .fetch_all(pool)
-    .await?
-    .iter()
-    .map(presence)
-    .collect()
-}
-
-/// Writes one agent's report: `changed` moves `since` and logs the change; every report moves `seen`.
-#[allow(clippy::too_many_arguments)]
-pub(crate) async fn upsert_presence(
-    tx: &mut Transaction<'_, Postgres>,
-    email: &str,
-    machine: &str,
-    agent: &str,
-    kind: &str,
-    session: Option<&str>,
-    to: AgentState,
-    item: Option<&str>,
-    changed: bool,
-    at: DateTime<Utc>,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO channel_presence (email, machine, agent, kind, state, item, since, seen, session) \
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$9) ON CONFLICT (email, machine, agent) DO UPDATE SET \
-         kind = EXCLUDED.kind, session = EXCLUDED.session, state = EXCLUDED.state, item = EXCLUDED.item, seen = EXCLUDED.seen, \
-         since = CASE WHEN $8 THEN EXCLUDED.since ELSE channel_presence.since END",
-    )
-    .bind(email)
-    .bind(machine)
-    .bind(agent)
-    .bind(kind)
-    .bind(state_word(to))
-    .bind(item)
-    .bind(at)
-    .bind(changed)
-    .bind(session)
-    .execute(&mut **tx)
-    .await?;
-    if changed {
-        sqlx::query(
-            "INSERT INTO channel_presence_changes (email, machine, agent, state, at) VALUES ($1,$2,$3,$4,$5)",
-        )
-        .bind(email)
-        .bind(machine)
-        .bind(agent)
-        .bind(state_word(to))
-        .bind(at)
-        .execute(&mut **tx)
-        .await?;
-    }
-    Ok(())
-}
-
-/// State changes since `since`, oldest first; changes older than 14 days are dropped on the way.
-pub(crate) async fn presence_changes(
-    pool: &PgPool,
-    since: DateTime<Utc>,
-    now: DateTime<Utc>,
-) -> Result<Vec<(String, String, String, AgentState, DateTime<Utc>)>, sqlx::Error> {
-    sqlx::query("DELETE FROM channel_presence_changes WHERE at < $1")
-        .bind(now - Duration::days(14))
-        .execute(pool)
-        .await?;
-    let rows = sqlx::query(
-        "SELECT email, machine, agent, state, at FROM channel_presence_changes WHERE at >= $1 ORDER BY id",
-    )
-    .bind(since)
-    .fetch_all(pool)
-    .await?;
-    rows.iter()
-        .map(|r| {
-            Ok((
-                r.try_get("email")?,
-                r.try_get("machine")?,
-                r.try_get("agent")?,
-                state(r.try_get::<&str, _>("state")?),
-                r.try_get("at")?,
-            ))
-        })
-        .collect()
 }

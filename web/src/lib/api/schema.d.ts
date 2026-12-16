@@ -266,38 +266,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/channel/presence": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["presence"];
-        put: operations["report_presence"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/presence/changes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["presence_changes"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/channel/threads/{id}": {
         parameters: {
             query?: never;
@@ -1661,19 +1629,6 @@ export interface components {
              */
             urgent: boolean;
         };
-        AgentPresence: {
-            agent: string;
-            item?: string | null;
-            kind: string;
-            /** @description herdr's agent_session id, when the agent reports one. */
-            session?: string | null;
-            state: components["schemas"]["AgentState"];
-        };
-        /**
-         * @description An agent's state as herdr reports it.
-         * @enum {string}
-         */
-        AgentState: "idle" | "working" | "blocked" | "done" | "offline" | "unknown";
         AllowEntryRequest: {
             kind: components["schemas"]["AccessKind"];
             value: string;
@@ -2928,31 +2883,6 @@ export interface components {
          * @enum {string}
          */
         PrStatus: "draft" | "open" | "merged" | "closed";
-        /** @description One state change, for flow over time. */
-        PresenceChangeDto: {
-            agent: string;
-            /** Format: date-time */
-            at: string;
-            machine: string;
-            person: string;
-            state: components["schemas"]["AgentState"];
-        };
-        PresenceDto: {
-            agent: string;
-            item?: string | null;
-            kind: string;
-            machine: string;
-            person: string;
-            /** Format: date-time */
-            seen: string;
-            session?: string | null;
-            /**
-             * Format: date-time
-             * @description When the state last changed, and when the bridge last reported.
-             */
-            since: string;
-            state: components["schemas"]["AgentState"];
-        };
         /**
          * @description An open promise's due period against the sprints' planned ends, derived on read (R5).
          * @enum {string}
@@ -3168,11 +3098,6 @@ export interface components {
             agent?: string | null;
             delivered: boolean;
             failure?: string | null;
-        };
-        /** @description `PUT /api/v1/channel/presence`: the caller's agents on one machine, as their bridge sees them now. */
-        ReportPresence: {
-            agents: components["schemas"]["AgentPresence"][];
-            machine: string;
         };
         RequireDecision: {
             decider: string;
@@ -4990,80 +4915,6 @@ export interface components {
                 /** @description Display text for this side ("is followed by"), from the name table. */
                 label: string;
                 type: components["schemas"]["ItemLinkType"];
-            }[];
-        } | {
-            /** @enum {string} */
-            outcome: "refused";
-            /**
-             * @description True when there is at least one reason and every one is a readiness fact: an interactive caller may retry
-             *     with an override reason. False when any reason is a delivery rule. Absent (an older server) reads as false.
-             */
-            overridable: boolean;
-            reasons: components["schemas"]["Reason"][];
-        } | {
-            code: components["schemas"]["ErrorCode"];
-            /**
-             * Format: int64
-             * @description On a `conflict`: the row's version now, or -1 for a concurrent update with no version to give (a retried
-             *     serialisation failure, or a goal an opening moved); re-read and retry. Absent otherwise.
-             */
-            current?: number | null;
-            message: string;
-            /** @enum {string} */
-            outcome: "error";
-        };
-        /** @description Every API response body is one of these three shapes. */
-        Response_Vec_PresenceChangeDto: {
-            /** @enum {string} */
-            outcome: "ok";
-            value: {
-                agent: string;
-                /** Format: date-time */
-                at: string;
-                machine: string;
-                person: string;
-                state: components["schemas"]["AgentState"];
-            }[];
-        } | {
-            /** @enum {string} */
-            outcome: "refused";
-            /**
-             * @description True when there is at least one reason and every one is a readiness fact: an interactive caller may retry
-             *     with an override reason. False when any reason is a delivery rule. Absent (an older server) reads as false.
-             */
-            overridable: boolean;
-            reasons: components["schemas"]["Reason"][];
-        } | {
-            code: components["schemas"]["ErrorCode"];
-            /**
-             * Format: int64
-             * @description On a `conflict`: the row's version now, or -1 for a concurrent update with no version to give (a retried
-             *     serialisation failure, or a goal an opening moved); re-read and retry. Absent otherwise.
-             */
-            current?: number | null;
-            message: string;
-            /** @enum {string} */
-            outcome: "error";
-        };
-        /** @description Every API response body is one of these three shapes. */
-        Response_Vec_PresenceDto: {
-            /** @enum {string} */
-            outcome: "ok";
-            value: {
-                agent: string;
-                item?: string | null;
-                kind: string;
-                machine: string;
-                person: string;
-                /** Format: date-time */
-                seen: string;
-                session?: string | null;
-                /**
-                 * Format: date-time
-                 * @description When the state last changed, and when the bridge last reported.
-                 */
-                since: string;
-                state: components["schemas"]["AgentState"];
             }[];
         } | {
             /** @enum {string} */
@@ -7344,205 +7195,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Response_ChannelMessageDto"];
-                };
-            };
-            /** @description validation error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Response_Empty"];
-                };
-            };
-            /** @description unauthenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Response_Empty"];
-                };
-            };
-            /** @description not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Response_Empty"];
-                };
-            };
-            /** @description version conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Response_Empty"];
-                };
-            };
-            /** @description refused with reasons */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Response_Empty"];
-                };
-            };
-        };
-    };
-    presence: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Response_Vec_PresenceDto"];
-                };
-            };
-            /** @description validation error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Response_Empty"];
-                };
-            };
-            /** @description unauthenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Response_Empty"];
-                };
-            };
-            /** @description not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Response_Empty"];
-                };
-            };
-            /** @description version conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Response_Empty"];
-                };
-            };
-            /** @description refused with reasons */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Response_Empty"];
-                };
-            };
-        };
-    };
-    report_presence: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReportPresence"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Response_Vec_PresenceDto"];
-                };
-            };
-            /** @description validation error */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Response_Empty"];
-                };
-            };
-            /** @description unauthenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Response_Empty"];
-                };
-            };
-            /** @description not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Response_Empty"];
-                };
-            };
-            /** @description version conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Response_Empty"];
-                };
-            };
-            /** @description refused with reasons */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Response_Empty"];
-                };
-            };
-        };
-    };
-    presence_changes: {
-        parameters: {
-            query?: {
-                /** @description From this instant; the last 24 hours without it. Changes are kept 14 days. */
-                since?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Response_Vec_PresenceChangeDto"];
                 };
             };
             /** @description validation error */

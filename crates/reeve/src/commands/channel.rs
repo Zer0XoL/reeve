@@ -94,15 +94,19 @@ pub enum Channel {
     },
     /// Release a message held for you, so your bridge delivers it.
     Release { id: i64 },
-    /// On your own machine, beside herdr: hand the messages for you to the sessions you bound, and report your agents'
-    /// presence. Runs until stopped.
+    /// On your own machine, beside herdr: hand the messages sent to you to the sessions you bound. Woken by Reeve's
+    /// event stream and herdr's pane events; sends Reeve nothing but the receipts of what it delivered. Runs until
+    /// stopped.
     Bridge {
-        /// Seconds between rounds (at least 2).
-        #[arg(long, default_value_t = 5)]
+        /// Seconds between reconciliations, which catch anything missed while a stream reconnected (at least 10).
+        #[arg(long, default_value_t = 60)]
         every: u64,
         /// One round, then exit.
         #[arg(long)]
         once: bool,
+        /// herdr's socket, for a named herdr session; the pane's or the default session's without it.
+        #[arg(long)]
+        herdr_socket: Option<std::path::PathBuf>,
     },
 }
 
@@ -201,7 +205,7 @@ fn rows<T>(list: &[T], empty: &str, row: impl Fn(&T) -> String) -> String {
 pub async fn run(c: &Client, cmd: Channel, json: bool) -> anyhow::Result<i32> {
     match cmd {
         Channel::Send { to, item, kind, answer, session, body, idempotency_key } => {
-            let here = herdr::here();
+            let here = herdr::here().await;
             // An answer goes to the sender of what it answers.
             let to = match (to, answer) {
                 (Some(to), _) => to,
@@ -227,7 +231,7 @@ pub async fn run(c: &Client, cmd: Channel, json: bool) -> anyhow::Result<i32> {
                 kind,
                 body,
                 from_agent: here.as_ref().map_or("person".into(), |h| h.label.clone()),
-                from_session: here.map(|h| h.session),
+                from_session: here.and_then(|h| h.session),
                 answers: answer,
                 idempotency_key,
             };
@@ -255,9 +259,9 @@ pub async fn run(c: &Client, cmd: Channel, json: bool) -> anyhow::Result<i32> {
         Channel::Bind { session, here, label, item, mode } => {
             let (session, label) = match (session, here) {
                 (Some(s), _) => (s, label),
-                (None, true) => match herdr::here() {
-                    Some(h) => (h.session, label.or(Some(h.label))),
-                    None => {
+                (None, true) => match herdr::here().await {
+                    Some(herdr::Agent { session: Some(s), label: l, .. }) => (s, label.or(Some(l))),
+                    _ => {
                         return Ok(finish(
                             refuse::<()>("--here needs a herdr pane that holds an agent session"),
                             json,
@@ -282,9 +286,9 @@ pub async fn run(c: &Client, cmd: Channel, json: bool) -> anyhow::Result<i32> {
         Channel::Unbind { session, here, item } => {
             let session = match (session, here) {
                 (Some(s), _) => s,
-                (None, _) => match herdr::here() {
-                    Some(h) => h.session,
-                    None => {
+                (None, _) => match herdr::here().await {
+                    Some(herdr::Agent { session: Some(s), .. }) => s,
+                    _ => {
                         return Ok(finish(
                             refuse::<()>("--here needs a herdr pane that holds an agent session"),
                             json,
@@ -312,7 +316,9 @@ pub async fn run(c: &Client, cmd: Channel, json: bool) -> anyhow::Result<i32> {
             let listed = c.get_query::<Vec<ChannelBindingDto>>("/channel/bindings", &q).await?;
             Ok(finish(listed, json, |l| rows(l, "No bindings.", binding_row)))
         }
-        Channel::Bridge { every, once } => super::bridge::run(c, every, once, json).await,
+        Channel::Bridge { every, once, herdr_socket } => {
+            super::bridge::run(c, every, once, herdr_socket, json).await
+        }
         Channel::Release { id } => {
             let released = c
                 .post::<ChannelMessageDto>(&format!("/channel/messages/{id}/release"), serde_json::json!({}))

@@ -16,12 +16,21 @@ Two parts, each with one job:
 1. **Reeve holds the conversation.** A message is a planning fact: it is about an item (story, epic, initiative or
    decision), from one person's agent, to a person or to that person's agent. Reeve already knows who owns what, has
    identity, an activity log and an event stream; the channel adds one context, `reeve-channel`, that stores messages
-   and agent presence. Reeve never talks to herdr: the server holds no machine access.
-2. **A bridge on each machine connects herdr to Reeve.** `reeve channel bridge` runs beside a person's herdr. It
-   reads the person's inbox in Reeve every few seconds, hands each message to the session the person bound to it with
-   `herdr agent prompt`, and reports the person's agents' states from `herdr agent list` back to Reeve as presence.
-   (Polling first: it survives restarts of either side with no resume state; herdr's `events.subscribe` and Reeve's
-   event stream can replace it later.) It and `--here` are the only code that calls herdr.
+   and the bindings of the sessions that receive them. Reeve never talks to herdr: the server holds no machine access.
+2. **A bridge on each machine connects herdr to Reeve.** `reeve channel bridge` runs beside a person's herdr and hands
+   each message sent to that person to the session they bound to it, with herdr's `agent.prompt`. It is woken by events:
+   Reeve's event stream (a channel entry was written) and herdr's pane subscription (`events.subscribe`, an agent
+   became free), with a reconciliation every minute for anything missed while a stream reconnected. Each wake reads
+   the inbox from Reeve and decides from the current state, so a lost or repeated event changes nothing.
+
+## Only what is sent
+
+The channel carries what someone chose to send, and nothing else. A session is never observed: no screen, no output,
+no state, no list of a person's agents leaves their machine. The bridge reads herdr locally, to know when a bound
+session is free to be given a message, and keeps that to itself. What reaches Reeve is a message written with
+`reeve channel send` (by a person, or by an agent that decided to send it), a binding the person made, a release, and
+the receipt of a message delivered to them (delivered, or why not). A `status` message is a status someone chose to
+send, not a report.
 
 Herdr is local to one machine (its socket is `HERDR_SOCKET_PATH`); a machine-to-machine path would need ssh into a
 teammate's computer. Going through Reeve keeps every message on the team's own server, under its sign-in and its log.
@@ -63,13 +72,6 @@ finds its way back to the session that asked (`from_session` on the ask becomes 
 Messages to a person with no binding, or none online, stay in Reeve and are listed as waiting; the bridge shows a herdr
 notification (`herdr notification show`) when one arrives for its person.
 
-## Presence
-
-The bridge reports each of its person's agents: herdr agent name, kind, session, state (`idle`, `working`, `blocked`, `done`,
-`unknown`), the item it is bound to and when the state changed. Reeve keeps the latest per agent and the transitions
-for 14 days, so a client can draw flow over time. Presence is written by the bridge's own token for its own
-person only; it is not an activity entry, so state changes do not flood the activity log.
-
 ## Rules the code will pin
 
 - R1: Only the recipient person (or an admin) releases a held message or changes a binding; only the bridge holding
@@ -80,14 +82,20 @@ person only; it is not an activity entry, so state changes do not flood the acti
 - R4: A message never moves a story or edits an item; it may name one. (The channel is talk, not planning.)
 - R5: Message text is untrusted input everywhere it is shown: terminal output goes through `terminal.rs`, and the
   prompt text says it comes from a teammate's agent.
+- R6: A binding names a session, not a pane, and an answer goes to the session that asked.
+- R7: Only what someone chose to send leaves a machine (see *Only what is sent*); the bridge never reports a session's
+  screen, output or state, or a person's agents.
+
+kb/ADR-0034 records these as R1 to R8.
 
 ## Build order
 
-1. Protocol types, the `reeve-channel` crate (messages, bindings, presence), migrations, API routes, activity entries,
+1. Protocol types, the `reeve-channel` crate (messages and bindings), migrations, API routes, activity entries,
    OpenAPI snapshot. An ADR (kb/ADR-0034) for the fourth context and R1 to R5.
 2. CLI: `send`, `ls`, `show`, `bind`, `unbind`, `bindings`, `release`; sessions bound instead of agents.
-3. `reeve channel bridge [--every SECONDS] [--once]`: inbox in, `herdr agent prompt` out, `herdr agent list` presence
-   back; one delivery per pane per round; held and unbound messages notified once through `herdr notification`.
+3. `reeve channel bridge [--every SECONDS] [--once] [--herdr-socket PATH]`: woken by Reeve's event stream and herdr's
+   pane events, reconciling every minute; one delivery per pane per round; held and unbound messages notified once
+   through herdr's `notification.show`; nothing sent to Reeve but delivery receipts.
 4. MCP tools for send, list and show, with the tool-list snapshot.
 
 Done: 1, 2 and 3, with kb/ADR-0034 (proposed) and the architecture standard's fourth context.

@@ -1,8 +1,8 @@
 //! The channel's rules as pure functions: what a message may say, who may move it, what an unanswered ask waits on,
-//! and which presence reports are changes. The handler loads the facts and calls these; nothing here reads the
+//! and which binding takes a message. The handler loads the facts and calls these; nothing here reads the
 //! clock, the caller or the database.
 use chrono::{DateTime, Utc};
-use reeve_protocol::{AgentState, BindingMode, ChannelDelivery, MessageKind, normalise_email};
+use reeve_protocol::{BindingMode, ChannelDelivery, MessageKind, normalise_email};
 
 /// The longest body a message may have.
 pub const MAX_BODY: usize = 8_000;
@@ -78,19 +78,6 @@ pub struct Binding {
     pub item: Option<String>,
     pub mode: BindingMode,
     pub at: DateTime<Utc>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Presence {
-    pub email: String,
-    pub machine: String,
-    pub agent: String,
-    pub kind: String,
-    pub session: Option<String>,
-    pub state: AgentState,
-    pub item: Option<String>,
-    pub since: DateTime<Utc>,
-    pub seen: DateTime<Utc>,
 }
 
 /// A label names an agent or a machine: short, and free of anything a terminal or a prompt could read as more.
@@ -218,32 +205,6 @@ pub fn waiting_on(thread: &[Message]) -> Vec<String> {
             out.push(ask.to_email.clone());
         }
     }
-    out
-}
-
-/// What a bridge's report changes: the agents whose state differs from what was stored, and the stored ones the
-/// report no longer names, which are now offline.
-pub fn presence_changes<'a>(
-    stored: &'a [Presence],
-    reported: &'a [(String, AgentState)],
-) -> Vec<(&'a str, AgentState)> {
-    let mut out: Vec<(&str, AgentState)> = reported
-        .iter()
-        .filter(|(agent, state)| {
-            stored
-                .iter()
-                .find(|p| &p.agent == agent)
-                .is_none_or(|p| p.state != *state)
-        })
-        .map(|(agent, state)| (agent.as_str(), *state))
-        .collect();
-    out.extend(
-        stored
-            .iter()
-            .filter(|p| p.state != AgentState::Offline)
-            .filter(|p| reported.iter().all(|(agent, _)| agent != &p.agent))
-            .map(|p| (p.agent.as_str(), AgentState::Offline)),
-    );
     out
 }
 
@@ -398,39 +359,5 @@ mod tests {
         );
         let answer = message(4, MessageKind::Answer, "ada@example.com", Some(1));
         assert_eq!(waiting_on(&[ask, other, note, answer]), ["cy@example.com"]);
-    }
-
-    #[test]
-    fn presence_records_only_changes_and_an_agent_the_report_drops_goes_offline() {
-        let stored = |agent: &str, state| Presence {
-            email: "bo@example.com".into(),
-            machine: "laptop".into(),
-            agent: agent.into(),
-            kind: "claude".into(),
-            session: None,
-            state,
-            item: None,
-            since: at(),
-            seen: at(),
-        };
-        let stored = [
-            stored("a", AgentState::Idle),
-            stored("b", AgentState::Working),
-            stored("c", AgentState::Idle),
-            stored("d", AgentState::Offline),
-        ];
-        let reported = [
-            ("a".to_string(), AgentState::Idle),
-            ("b".to_string(), AgentState::Blocked),
-            ("e".to_string(), AgentState::Working),
-        ];
-        assert_eq!(
-            presence_changes(&stored, &reported),
-            [
-                ("b", AgentState::Blocked),
-                ("e", AgentState::Working),
-                ("c", AgentState::Offline)
-            ]
-        );
     }
 }

@@ -1,5 +1,5 @@
--- The agent channel (docs/agent-channel.md): messages between team members' agents, the bindings that say which
--- local agent takes them, and the agents' presence.
+-- The agent channel (docs/agent-channel.md): messages between team members' agents, and the bindings that say which
+-- of the recipient's sessions takes them. Only what someone sends is stored (kb/ADR-0034 R7).
 CREATE TABLE channel_messages (
   id              BIGSERIAL PRIMARY KEY,
   thread          BIGINT NOT NULL,          -- the first message's id; equal to id on the first
@@ -36,27 +36,3 @@ CREATE TABLE channel_bindings (
   at      TIMESTAMPTZ NOT NULL,
   PRIMARY KEY (email, item, session)
 );
-
-CREATE TABLE channel_presence (
-  email   TEXT NOT NULL,
-  machine TEXT NOT NULL,
-  agent   TEXT NOT NULL,
-  kind    TEXT NOT NULL,
-  session TEXT,
-  state   TEXT NOT NULL CHECK (state IN ('idle','working','blocked','done','offline','unknown')),
-  item    TEXT,
-  since   TIMESTAMPTZ NOT NULL,
-  seen    TIMESTAMPTZ NOT NULL,
-  PRIMARY KEY (email, machine, agent)
-);
-
--- State changes, kept 14 days, for flow over time.
-CREATE TABLE channel_presence_changes (
-  id      BIGSERIAL PRIMARY KEY,
-  email   TEXT NOT NULL,
-  machine TEXT NOT NULL,
-  agent   TEXT NOT NULL,
-  state   TEXT NOT NULL,
-  at      TIMESTAMPTZ NOT NULL
-);
-CREATE INDEX channel_presence_changes_at_idx ON channel_presence_changes (at);

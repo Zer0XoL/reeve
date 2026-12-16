@@ -4,7 +4,7 @@ use crate::domain::{self, Binding, Message, Refusal};
 use crate::repo::{self, MessageFilter};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use reeve_protocol::{AgentState, BindingMode, ChannelDelivery, MessageKind, Via, normalise_email};
+use reeve_protocol::{BindingMode, ChannelDelivery, MessageKind, Via, normalise_email};
 use sqlx::{PgPool, Postgres, Transaction};
 use std::sync::Arc;
 
@@ -45,15 +45,6 @@ pub enum ChannelError {
     NotFound,
     #[error(transparent)]
     Db(#[from] sqlx::Error),
-}
-
-/// One agent in a bridge's presence report.
-pub struct ReportedAgent {
-    pub agent: String,
-    pub kind: String,
-    pub session: Option<String>,
-    pub state: AgentState,
-    pub item: Option<String>,
 }
 
 /// What sending answers: the message, and whether this call made it.
@@ -234,64 +225,6 @@ impl Channel {
         Ok(())
     }
 
-    /// A bridge reports the caller's agents on one machine. Only changes are logged; an agent the report no longer
-    /// names goes offline. Presence writes no activity entry: state changes would flood the log.
-    pub async fn report_presence(
-        &self,
-        ctx: &ChannelCtx,
-        machine: &str,
-        agents: &[ReportedAgent],
-    ) -> Result<(), ChannelError> {
-        let email = normalise_email(&ctx.actor);
-        let machine = domain::label(machine)?;
-        for a in agents {
-            domain::label(&a.agent)?;
-            domain::label(&a.kind)?;
-            a.session.as_deref().map(domain::label).transpose()?;
-        }
-        let mut tx = self.pool.begin().await?;
-        let stored = repo::presence_of(&mut tx, &email, &machine).await?;
-        let reported: Vec<(String, AgentState)> =
-            agents.iter().map(|a| (a.agent.clone(), a.state)).collect();
-        let changed: Vec<String> = domain::presence_changes(&stored, &reported)
-            .into_iter()
-            .map(|(agent, _)| agent.to_string())
-            .collect();
-        for a in agents {
-            let moved = changed.contains(&a.agent);
-            repo::upsert_presence(
-                &mut tx,
-                &email,
-                &machine,
-                &a.agent,
-                &a.kind,
-                a.session.as_deref(),
-                a.state,
-                a.item.as_deref(),
-                moved,
-                ctx.now,
-            )
-            .await?;
-        }
-        for gone in stored.iter().filter(|p| changed.contains(&p.agent) && !reported.iter().any(|(a, _)| a == &p.agent)) {
-            repo::upsert_presence(
-                &mut tx,
-                &email,
-                &machine,
-                &gone.agent,
-                &gone.kind,
-                gone.session.as_deref(),
-                AgentState::Offline,
-                gone.item.as_deref(),
-                true,
-                ctx.now,
-            )
-            .await?;
-        }
-        tx.commit().await?;
-        Ok(())
-    }
-
     pub async fn list(&self, filter: &MessageFilter) -> Result<Vec<Message>, ChannelError> {
         Ok(repo::list(&self.pool, filter).await?)
     }
@@ -306,17 +239,5 @@ impl Channel {
 
     pub async fn bindings(&self, email: Option<&str>) -> Result<Vec<Binding>, ChannelError> {
         Ok(repo::bindings(&self.pool, email.map(normalise_email).as_deref()).await?)
-    }
-
-    pub async fn presence(&self) -> Result<Vec<domain::Presence>, ChannelError> {
-        Ok(repo::all_presence(&self.pool).await?)
-    }
-
-    pub async fn presence_changes(
-        &self,
-        since: DateTime<Utc>,
-        now: DateTime<Utc>,
-    ) -> Result<Vec<(String, String, String, AgentState, DateTime<Utc>)>, ChannelError> {
-        Ok(repo::presence_changes(&self.pool, since, now).await?)
     }
 }

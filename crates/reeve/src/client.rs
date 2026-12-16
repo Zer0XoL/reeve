@@ -23,6 +23,23 @@ pub enum Outcome<T> {
     },
 }
 
+impl<T> Outcome<T> {
+    /// A refusal or error as one of another type; `None` when it was ok.
+    pub fn failure<U>(self) -> Option<Outcome<U>> {
+        match self {
+            Outcome::Ok(_) => None,
+            Outcome::Refused { reasons, overridable } => Some(Outcome::Refused { reasons, overridable }),
+            Outcome::Error { code, message, envelope, retry_after, current } => Some(Outcome::Error {
+                code,
+                message,
+                envelope,
+                retry_after,
+                current,
+            }),
+        }
+    }
+}
+
 impl<T: DeserializeOwned> Outcome<T> {
     pub fn from_envelope(_status: u16, v: serde_json::Value) -> anyhow::Result<Self> {
         match v.get("outcome").and_then(|o| o.as_str()) {
@@ -111,6 +128,7 @@ fn outcome_of<T: DeserializeOwned>(
     }
 }
 
+#[derive(Clone)]
 pub struct Client {
     http: reqwest::Client,
     base: String,
@@ -245,6 +263,23 @@ impl Client {
     pub async fn delete<T: DeserializeOwned>(&self, path: &str) -> anyhow::Result<Outcome<T>> {
         self.call(reqwest::Method::DELETE, path, &[], None).await
     }
+    /// Opens `GET /api/v1/events` (`text/event-stream`), resuming after `after`. The stream has no total timeout; the
+    /// caller reads it until it ends. A refusal or a transport error is an error.
+    pub async fn events(&self, after: Option<i64>) -> anyhow::Result<reqwest::Response> {
+        let stream = reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .build()?;
+        let mut req = stream
+            .get(format!("{}/api/v1/events", self.base))
+            .bearer_auth(&self.token)
+            .header("accept", "text/event-stream");
+        if let Some(id) = after {
+            req = req.header("last-event-id", id.to_string());
+        }
+        let r = req.send().await?;
+        anyhow::ensure!(r.status().is_success(), "the event stream answered {}", r.status());
+        Ok(r)
+    }
     /// DELETE with query parameters, encoded by reqwest.
     pub async fn delete_query<T: DeserializeOwned>(
         &self,
@@ -252,13 +287,6 @@ impl Client {
         query: &[(&str, String)],
     ) -> anyhow::Result<Outcome<T>> {
         self.call(reqwest::Method::DELETE, path, query, None).await
-    }
-    pub async fn put<T: DeserializeOwned>(
-        &self,
-        path: &str,
-        body: serde_json::Value,
-    ) -> anyhow::Result<Outcome<T>> {
-        self.call(reqwest::Method::PUT, path, &[], Some(body)).await
     }
     pub async fn patch<T: DeserializeOwned>(
         &self,

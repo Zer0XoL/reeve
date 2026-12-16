@@ -1,4 +1,4 @@
-//! The agent channel (docs/agent-channel.md): messages between team members' agents, bindings and presence.
+//! The agent channel (docs/agent-channel.md): messages between team members' agents and the bindings of their sessions.
 //! Everyone signed in reads the channel; a write acts as the caller, and only the recipient moves a message (R1).
 use crate::{
     auth::Caller,
@@ -7,8 +7,8 @@ use crate::{
     state::AppState,
 };
 use axum::{Json, extract::State};
-use chrono::{DateTime, Duration, Utc};
-use reeve_channel::{ChannelCtx, Message, MessageFilter, Outgoing, ReportedAgent};
+use chrono::{DateTime, Utc};
+use reeve_channel::{ChannelCtx, Message, MessageFilter, Outgoing};
 use reeve_identity::Role;
 use reeve_protocol::*;
 use serde::Deserialize;
@@ -202,81 +202,6 @@ async fn unbind(
     Ok(ok(mine.into_iter().map(binding_dto).collect()))
 }
 
-#[utoipa::path(put, path = "/channel/presence", request_body = ReportPresence, responses((status = 200, body = Response<Vec<PresenceDto>>)))]
-async fn report_presence(
-    State(s): State<AppState>,
-    c: Caller,
-    ApiJson(b): ApiJson<ReportPresence>,
-) -> Result<Json<Response<Vec<PresenceDto>>>, AppError> {
-    let agents: Vec<_> = b
-        .agents
-        .into_iter()
-        .map(|a| ReportedAgent {
-            agent: a.agent,
-            kind: a.kind,
-            session: a.session,
-            state: a.state,
-            item: a.item,
-        })
-        .collect();
-    s.channel.report_presence(&ctx(&c), &b.machine, &agents).await?;
-    presence_all(&s).await
-}
-
-async fn presence_all(s: &AppState) -> Result<Json<Response<Vec<PresenceDto>>>, AppError> {
-    let all = s.channel.presence().await?;
-    Ok(ok(all
-        .into_iter()
-        .map(|p| PresenceDto {
-            person: p.email,
-            machine: p.machine,
-            agent: p.agent,
-            kind: p.kind,
-            session: p.session,
-            state: p.state,
-            item: p.item,
-            since: p.since,
-            seen: p.seen,
-        })
-        .collect()))
-}
-
-#[utoipa::path(get, path = "/channel/presence", responses((status = 200, body = Response<Vec<PresenceDto>>)))]
-async fn presence(
-    State(s): State<AppState>,
-    _c: Caller,
-) -> Result<Json<Response<Vec<PresenceDto>>>, AppError> {
-    presence_all(&s).await
-}
-
-#[derive(Debug, Deserialize, utoipa::IntoParams)]
-#[into_params(parameter_in = Query)]
-pub struct ChangesQuery {
-    /// From this instant; the last 24 hours without it. Changes are kept 14 days.
-    pub since: Option<DateTime<Utc>>,
-}
-
-#[utoipa::path(get, path = "/channel/presence/changes", params(ChangesQuery), responses((status = 200, body = Response<Vec<PresenceChangeDto>>)))]
-async fn presence_changes(
-    State(s): State<AppState>,
-    c: Caller,
-    ApiQuery(q): ApiQuery<ChangesQuery>,
-) -> Result<Json<Response<Vec<PresenceChangeDto>>>, AppError> {
-    let now = c.ctx().now;
-    let since = q.since.unwrap_or(now - Duration::hours(24));
-    let changes = s.channel.presence_changes(since, now).await?;
-    Ok(ok(changes
-        .into_iter()
-        .map(|(person, machine, agent, state, at)| PresenceChangeDto {
-            person,
-            machine,
-            agent,
-            state,
-            at,
-        })
-        .collect()))
-}
-
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(send, list))
@@ -284,6 +209,4 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(release))
         .routes(routes!(delivery))
         .routes(routes!(bindings, bind, unbind))
-        .routes(routes!(presence, report_presence))
-        .routes(routes!(presence_changes))
 }
