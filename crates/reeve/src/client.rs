@@ -260,6 +260,13 @@ impl Client {
         self.call(reqwest::Method::POST, path, &[], Some(body))
             .await
     }
+    pub async fn put<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: serde_json::Value,
+    ) -> anyhow::Result<Outcome<T>> {
+        self.call(reqwest::Method::PUT, path, &[], Some(body)).await
+    }
     pub async fn delete<T: DeserializeOwned>(&self, path: &str) -> anyhow::Result<Outcome<T>> {
         self.call(reqwest::Method::DELETE, path, &[], None).await
     }

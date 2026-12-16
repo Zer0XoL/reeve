@@ -385,12 +385,8 @@
         "type": "object"
       },
       "BindAgent": {
-        "description": "`POST /api/v1/channel/bindings`: one of the caller's own agent sessions takes messages about one item, for a\nstated purpose; a conversation without one is not bound. A session is herdr's agent_session id (a Claude\nsession's UUID): the binding follows it across panes, resumes and forks.",
+        "description": "`POST /api/v1/channel/channels/{name}/bindings`: the caller binds one of their own agents to the channel.",
         "properties": {
-          "item": {
-            "description": "The item's key: an initiative, an epic or a story.",
-            "type": "string"
-          },
           "label": {
             "description": "What people call it.",
             "type": [
@@ -402,7 +398,7 @@
             "$ref": "#/components/schemas/BindingMode"
           },
           "purpose": {
-            "description": "What the session is there for, in one line (\"agree the theme field with the API's owner\").",
+            "description": "What this session is there for, in one line.",
             "type": "string"
           },
           "session": {
@@ -411,14 +407,13 @@
         },
         "required": [
           "session",
-          "item",
           "purpose",
           "mode"
         ],
         "type": "object"
       },
       "BindingMode": {
-        "description": "How a binding delivers: `hold` waits for a release, `auto` delivers at once, `listen` prompts only for what is\nasked of the session.",
+        "description": "How a binding delivers: `listen` prompts only for what is asked of the session, `auto` prompts everything,\n`hold` waits for a release.",
         "enum": [
           "hold",
           "auto",
@@ -547,19 +542,14 @@
         "type": "object"
       },
       "ChannelBindingDto": {
+        "description": "One of a person's agents bound to a channel, with what it is there for. The binding names herdr's agent_session\nid (a Claude session's UUID), so it follows the agent across panes, resumes and forks.",
         "properties": {
           "at": {
             "format": "date-time",
             "type": "string"
           },
-          "item": {
+          "channel": {
             "type": "string"
-          },
-          "item_title": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "label": {
             "type": [
@@ -581,12 +571,31 @@
           }
         },
         "required": [
+          "channel",
           "person",
           "session",
-          "item",
           "purpose",
           "mode",
           "at"
+        ],
+        "type": "object"
+      },
+      "ChannelContextDto": {
+        "description": "One thing a channel's conversation relates to, for its agents to know: a Reeve key (shown with its title), a\nrepository, a link or any short text. Context informs; nothing depends on it.",
+        "properties": {
+          "reference": {
+            "type": "string"
+          },
+          "title": {
+            "description": "The Reeve item's title as it reads now, when the reference is an item key.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "reference"
         ],
         "type": "object"
       },
@@ -600,6 +609,82 @@
           "unknown"
         ],
         "type": "string"
+      },
+      "ChannelDeliveryDto": {
+        "description": "What one recipient's machine did with a message.",
+        "properties": {
+          "delivered_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delivered_to": {
+            "description": "The herdr agent it reached, and when; or why it failed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "person": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ChannelDelivery"
+          }
+        },
+        "required": [
+          "person",
+          "state"
+        ],
+        "type": "object"
+      },
+      "ChannelDto": {
+        "description": "A channel: a named conversation with a purpose, about anything the team needs to talk through (a domain, a sync\nbetween repositories, a brainstorm).",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "bindings": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelBindingDto"
+            },
+            "type": "array"
+          },
+          "context": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelContextDto"
+            },
+            "type": "array"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Lowercase letters, digits and '-', at most 40; written `#name`.",
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "purpose",
+          "context",
+          "created_by",
+          "at",
+          "bindings"
+        ],
+        "type": "object"
       },
       "ChannelMessageDto": {
         "description": "One message.",
@@ -619,28 +704,15 @@
           "body": {
             "type": "string"
           },
-          "delivered_at": {
-            "format": "date-time",
-            "type": [
-              "string",
-              "null"
-            ]
+          "channel": {
+            "type": "string"
           },
-          "delivered_to": {
-            "description": "The herdr agent it reached, and when; or why it failed.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "delivery": {
-            "$ref": "#/components/schemas/ChannelDelivery"
-          },
-          "failure": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "deliveries": {
+            "description": "One per recipient.",
+            "items": {
+              "$ref": "#/components/schemas/ChannelDeliveryDto"
+            },
+            "type": "array"
           },
           "from": {
             "type": "string"
@@ -659,20 +731,6 @@
             "format": "int64",
             "type": "integer"
           },
-          "item": {
-            "description": "The item it is about, by key (a decision as its number).",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "item_title": {
-            "description": "That item's title as it reads now, so people see what it is about.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "kind": {
             "$ref": "#/components/schemas/MessageKind"
           },
@@ -682,7 +740,11 @@
             "type": "integer"
           },
           "to": {
-            "type": "string"
+            "description": "One person; everyone in the channel without it.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "to_session": {
             "description": "One session of the recipient's; without it their binding decides.",
@@ -694,31 +756,22 @@
         },
         "required": [
           "id",
+          "channel",
           "thread",
           "from",
           "from_agent",
-          "to",
           "kind",
           "body",
           "at",
-          "delivery"
+          "deliveries"
         ],
         "type": "object"
       },
       "ChannelThreadDto": {
-        "description": "One thread: its messages oldest first, and whether an ask in it is unanswered.",
+        "description": "One thread: its messages oldest first, and whom an unanswered ask in it waits on.",
         "properties": {
-          "item": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "item_title": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "channel": {
+            "type": "string"
           },
           "messages": {
             "items": {
@@ -731,7 +784,7 @@
             "type": "integer"
           },
           "waiting_on": {
-            "description": "The people an unanswered ask in the thread waits on.",
+            "description": "The people an unanswered ask waits on; `#channel` for an ask to everyone in it.",
             "items": {
               "type": "string"
             },
@@ -740,6 +793,7 @@
         },
         "required": [
           "thread",
+          "channel",
           "messages",
           "waiting_on"
         ],
@@ -1171,6 +1225,28 @@
           "level",
           "name",
           "body"
+        ],
+        "type": "object"
+      },
+      "CreateChannel": {
+        "description": "`POST /api/v1/channel/channels`.",
+        "properties": {
+          "context": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "purpose"
         ],
         "type": "object"
       },
@@ -4782,7 +4858,7 @@
         "type": "object"
       },
       "ReportDelivery": {
-        "description": "`POST /api/v1/channel/messages/{id}/delivery`: the recipient's bridge says what became of a message.",
+        "description": "`POST /api/v1/channel/messages/{id}/delivery`: the recipient's bridge or hook says what became of their copy.",
         "properties": {
           "agent": {
             "type": [
@@ -5304,19 +5380,14 @@
                 "type": "string"
               },
               "value": {
+                "description": "One of a person's agents bound to a channel, with what it is there for. The binding names herdr's agent_session\nid (a Claude session's UUID), so it follows the agent across panes, resumes and forks.",
                 "properties": {
                   "at": {
                     "format": "date-time",
                     "type": "string"
                   },
-                  "item": {
+                  "channel": {
                     "type": "string"
-                  },
-                  "item_title": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
                   },
                   "label": {
                     "type": [
@@ -5338,12 +5409,128 @@
                   }
                 },
                 "required": [
+                  "channel",
                   "person",
                   "session",
-                  "item",
                   "purpose",
                   "mode",
                   "at"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "value",
+              "outcome"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "refused"
+                ],
+                "type": "string"
+              },
+              "overridable": {
+                "description": "True when there is at least one reason and every one is a readiness fact: an interactive caller may retry\nwith an override reason. False when any reason is a delivery rule. Absent (an older server) reads as false.",
+                "type": "boolean"
+              },
+              "reasons": {
+                "items": {
+                  "$ref": "#/components/schemas/Reason"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "reasons",
+              "overridable",
+              "outcome"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              "current": {
+                "description": "On a `conflict`: the row's version now, or -1 for a concurrent update with no version to give (a retried\nserialisation failure, or a goal an opening moved); re-read and retry. Absent otherwise.",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "outcome": {
+                "enum": [
+                  "error"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "outcome"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Response_ChannelDto": {
+        "description": "Every API response body is one of these three shapes.",
+        "oneOf": [
+          {
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "ok"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "description": "A channel: a named conversation with a purpose, about anything the team needs to talk through (a domain, a sync\nbetween repositories, a brainstorm).",
+                "properties": {
+                  "at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "bindings": {
+                    "items": {
+                      "$ref": "#/components/schemas/ChannelBindingDto"
+                    },
+                    "type": "array"
+                  },
+                  "context": {
+                    "items": {
+                      "$ref": "#/components/schemas/ChannelContextDto"
+                    },
+                    "type": "array"
+                  },
+                  "created_by": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Lowercase letters, digits and '-', at most 40; written `#name`.",
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "purpose",
+                  "context",
+                  "created_by",
+                  "at",
+                  "bindings"
                 ],
                 "type": "object"
               }
@@ -5441,28 +5628,15 @@
                   "body": {
                     "type": "string"
                   },
-                  "delivered_at": {
-                    "format": "date-time",
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                  "channel": {
+                    "type": "string"
                   },
-                  "delivered_to": {
-                    "description": "The herdr agent it reached, and when; or why it failed.",
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "delivery": {
-                    "$ref": "#/components/schemas/ChannelDelivery"
-                  },
-                  "failure": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                  "deliveries": {
+                    "description": "One per recipient.",
+                    "items": {
+                      "$ref": "#/components/schemas/ChannelDeliveryDto"
+                    },
+                    "type": "array"
                   },
                   "from": {
                     "type": "string"
@@ -5481,20 +5655,6 @@
                     "format": "int64",
                     "type": "integer"
                   },
-                  "item": {
-                    "description": "The item it is about, by key (a decision as its number).",
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "item_title": {
-                    "description": "That item's title as it reads now, so people see what it is about.",
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
                   "kind": {
                     "$ref": "#/components/schemas/MessageKind"
                   },
@@ -5504,7 +5664,11 @@
                     "type": "integer"
                   },
                   "to": {
-                    "type": "string"
+                    "description": "One person; everyone in the channel without it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "to_session": {
                     "description": "One session of the recipient's; without it their binding decides.",
@@ -5516,14 +5680,14 @@
                 },
                 "required": [
                   "id",
+                  "channel",
                   "thread",
                   "from",
                   "from_agent",
-                  "to",
                   "kind",
                   "body",
                   "at",
-                  "delivery"
+                  "deliveries"
                 ],
                 "type": "object"
               }
@@ -5604,19 +5768,10 @@
                 "type": "string"
               },
               "value": {
-                "description": "One thread: its messages oldest first, and whether an ask in it is unanswered.",
+                "description": "One thread: its messages oldest first, and whom an unanswered ask in it waits on.",
                 "properties": {
-                  "item": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "item_title": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                  "channel": {
+                    "type": "string"
                   },
                   "messages": {
                     "items": {
@@ -5629,7 +5784,7 @@
                     "type": "integer"
                   },
                   "waiting_on": {
-                    "description": "The people an unanswered ask in the thread waits on.",
+                    "description": "The people an unanswered ask waits on; `#channel` for an ask to everyone in it.",
                     "items": {
                       "type": "string"
                     },
@@ -5638,6 +5793,7 @@
                 },
                 "required": [
                   "thread",
+                  "channel",
                   "messages",
                   "waiting_on"
                 ],
@@ -9418,19 +9574,14 @@
               },
               "value": {
                 "items": {
+                  "description": "One of a person's agents bound to a channel, with what it is there for. The binding names herdr's agent_session\nid (a Claude session's UUID), so it follows the agent across panes, resumes and forks.",
                   "properties": {
                     "at": {
                       "format": "date-time",
                       "type": "string"
                     },
-                    "item": {
+                    "channel": {
                       "type": "string"
-                    },
-                    "item_title": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
                     },
                     "label": {
                       "type": [
@@ -9452,12 +9603,131 @@
                     }
                   },
                   "required": [
+                    "channel",
                     "person",
                     "session",
-                    "item",
                     "purpose",
                     "mode",
                     "at"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "value",
+              "outcome"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "refused"
+                ],
+                "type": "string"
+              },
+              "overridable": {
+                "description": "True when there is at least one reason and every one is a readiness fact: an interactive caller may retry\nwith an override reason. False when any reason is a delivery rule. Absent (an older server) reads as false.",
+                "type": "boolean"
+              },
+              "reasons": {
+                "items": {
+                  "$ref": "#/components/schemas/Reason"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "reasons",
+              "overridable",
+              "outcome"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              "current": {
+                "description": "On a `conflict`: the row's version now, or -1 for a concurrent update with no version to give (a retried\nserialisation failure, or a goal an opening moved); re-read and retry. Absent otherwise.",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "outcome": {
+                "enum": [
+                  "error"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "outcome"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Response_Vec_ChannelDto": {
+        "description": "Every API response body is one of these three shapes.",
+        "oneOf": [
+          {
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "ok"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "items": {
+                  "description": "A channel: a named conversation with a purpose, about anything the team needs to talk through (a domain, a sync\nbetween repositories, a brainstorm).",
+                  "properties": {
+                    "at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "bindings": {
+                      "items": {
+                        "$ref": "#/components/schemas/ChannelBindingDto"
+                      },
+                      "type": "array"
+                    },
+                    "context": {
+                      "items": {
+                        "$ref": "#/components/schemas/ChannelContextDto"
+                      },
+                      "type": "array"
+                    },
+                    "created_by": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "Lowercase letters, digits and '-', at most 40; written `#name`.",
+                      "type": "string"
+                    },
+                    "purpose": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "purpose",
+                    "context",
+                    "created_by",
+                    "at",
+                    "bindings"
                   ],
                   "type": "object"
                 },
@@ -9558,28 +9828,15 @@
                     "body": {
                       "type": "string"
                     },
-                    "delivered_at": {
-                      "format": "date-time",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
+                    "channel": {
+                      "type": "string"
                     },
-                    "delivered_to": {
-                      "description": "The herdr agent it reached, and when; or why it failed.",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "delivery": {
-                      "$ref": "#/components/schemas/ChannelDelivery"
-                    },
-                    "failure": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
+                    "deliveries": {
+                      "description": "One per recipient.",
+                      "items": {
+                        "$ref": "#/components/schemas/ChannelDeliveryDto"
+                      },
+                      "type": "array"
                     },
                     "from": {
                       "type": "string"
@@ -9598,20 +9855,6 @@
                       "format": "int64",
                       "type": "integer"
                     },
-                    "item": {
-                      "description": "The item it is about, by key (a decision as its number).",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "item_title": {
-                      "description": "That item's title as it reads now, so people see what it is about.",
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
                     "kind": {
                       "$ref": "#/components/schemas/MessageKind"
                     },
@@ -9621,7 +9864,11 @@
                       "type": "integer"
                     },
                     "to": {
-                      "type": "string"
+                      "description": "One person; everyone in the channel without it.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "to_session": {
                       "description": "One session of the recipient's; without it their binding decides.",
@@ -9633,14 +9880,14 @@
                   },
                   "required": [
                     "id",
+                    "channel",
                     "thread",
                     "from",
                     "from_agent",
-                    "to",
                     "kind",
                     "body",
                     "at",
-                    "delivery"
+                    "deliveries"
                   ],
                   "type": "object"
                 },
@@ -11674,6 +11921,13 @@
           "body": {
             "type": "string"
           },
+          "channel": {
+            "description": "The channel's name; an answer stays in its ask's channel without it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "from_agent": {
             "description": "The sending agent's label (herdr agent name or kind); `person` when a person writes.",
             "type": "string"
@@ -11691,17 +11945,15 @@
               "null"
             ]
           },
-          "item": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "kind": {
             "$ref": "#/components/schemas/MessageKind"
           },
           "to": {
-            "type": "string"
+            "description": "One person; everyone in the channel without it. An answer goes to its ask's sender.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "to_session": {
             "description": "One session of the recipient's; an answer goes to the asking session without it.",
@@ -11712,10 +11964,24 @@
           }
         },
         "required": [
-          "to",
           "kind",
           "body",
           "from_agent"
+        ],
+        "type": "object"
+      },
+      "SetChannelContext": {
+        "description": "`PUT /api/v1/channel/channels/{name}/context`: the channel's context, whole.",
+        "properties": {
+          "context": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "context"
         ],
         "type": "object"
       },
@@ -14151,9 +14417,9 @@
             }
           },
           {
-            "description": "One item's binding; every binding of the session without it.",
+            "description": "One channel; every channel the agent is bound to without it.",
             "in": "query",
-            "name": "item",
+            "name": "channel",
             "required": false,
             "schema": {
               "type": "string"
@@ -14232,7 +14498,16 @@
         "operationId": "bindings",
         "parameters": [
           {
-            "description": "One person's bindings; everyone's without it.",
+            "description": "Bindings to one channel.",
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "One person's bindings.",
             "in": "query",
             "name": "person",
             "required": false,
@@ -14308,9 +14583,255 @@
             "bearer": []
           }
         ]
+      }
+    },
+    "/api/v1/channel/channels": {
+      "get": {
+        "operationId": "list_channels",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Vec_ChannelDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "validation error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "unauthenticated"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "version conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "refused with reasons"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       },
       "post": {
+        "operationId": "create_channel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateChannel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_ChannelDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "validation error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "unauthenticated"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "version conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "refused with reasons"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/channel/channels/{name}": {
+      "get": {
+        "operationId": "get_channel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_ChannelDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "validation error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "unauthenticated"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "version conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "refused with reasons"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/channel/channels/{name}/bindings": {
+      "post": {
         "operationId": "bind",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -14390,21 +14911,113 @@
         ]
       }
     },
+    "/api/v1/channel/channels/{name}/context": {
+      "put": {
+        "operationId": "set_context",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetChannelContext"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_ChannelDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "validation error"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "unauthenticated"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "version conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_Empty"
+                }
+              }
+            },
+            "description": "refused with reasons"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/channel/messages": {
       "get": {
         "operationId": "channel_messages_list",
         "parameters": [
           {
-            "description": "Only messages about this item.",
+            "description": "Only messages in this channel.",
             "in": "query",
-            "name": "item",
+            "name": "channel",
             "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
-            "description": "Only messages from or to this person.",
+            "description": "Only messages from this person or with a copy for them.",
             "in": "query",
             "name": "person",
             "required": false,
@@ -14413,7 +15026,7 @@
             }
           },
           {
-            "description": "Only the caller's messages still to be delivered (a bridge's inbox).",
+            "description": "Only the caller's copies still to be delivered (a bridge's inbox).",
             "in": "query",
             "name": "inbox",
             "required": false,

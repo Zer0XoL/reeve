@@ -125,10 +125,10 @@ impl reeve_channel::ChannelActivity for PgActivityStore {
         tx: &mut Transaction<'_, Postgres>,
         r: reeve_channel::ChannelRecord,
     ) -> Result<(), sqlx::Error> {
-        let entity_type = if matches!(r.action, "bound" | "unbound") {
-            "channel_binding"
-        } else {
-            "channel_message"
+        let entity_type = match r.action {
+            "created" | "context_set" => "channel",
+            "bound" | "unbound" => "channel_binding",
+            _ => "channel_message",
         };
         let entry = ActivityEntry::new(r.at, &r.actor, r.via, entity_type, &r.entity_key, r.action, r.payload);
         self.append(tx, entry)

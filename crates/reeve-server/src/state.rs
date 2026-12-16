@@ -279,16 +279,19 @@ pub(crate) fn handlers_for(
     }
 }
 
-/// The channel's port onto planning's items: what a message or binding is about, by its key.
+/// The channel's port onto planning's items: the title of a Reeve key named in a channel's context.
 struct PlanningItems(Handlers);
 
 #[async_trait::async_trait]
 impl reeve_channel::ChannelItems for PlanningItems {
-    async fn names(&self, keys: &[String]) -> Result<HashMap<String, reeve_channel::ItemName>, String> {
-        let parsed: Vec<(String, reeve_protocol::Key)> = keys
+    async fn names(&self, references: &[String]) -> Result<HashMap<String, reeve_channel::ItemName>, String> {
+        let parsed: Vec<(String, reeve_protocol::Key)> = references
             .iter()
-            .filter_map(|k| k.trim().parse().ok().map(|key| (k.clone(), key)))
+            .filter_map(|r| r.trim().parse().ok().map(|key| (r.clone(), key)))
             .collect();
+        if parsed.is_empty() {
+            return Ok(HashMap::new());
+        }
         let wanted: Vec<reeve_protocol::Key> = parsed.iter().map(|(_, key)| key.clone()).collect();
         let titles = self.0.item_titles(&wanted).await.map_err(|e| e.to_string())?;
         Ok(parsed

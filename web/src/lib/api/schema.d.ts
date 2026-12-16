@@ -211,8 +211,72 @@ export interface paths {
         };
         get: operations["bindings"];
         put?: never;
-        post: operations["bind"];
+        post?: never;
         delete: operations["unbind"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_channels"];
+        put?: never;
+        post: operations["create_channel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/channels/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_channel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/channels/{name}/bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["bind"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/channels/{name}/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_context"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1687,24 +1751,18 @@ export interface components {
             item: components["schemas"]["ItemType"];
             key: components["schemas"]["Key"];
         };
-        /**
-         * @description `POST /api/v1/channel/bindings`: one of the caller's own agent sessions takes messages about one item, for a
-         *     stated purpose; a conversation without one is not bound. A session is herdr's agent_session id (a Claude
-         *     session's UUID): the binding follows it across panes, resumes and forks.
-         */
+        /** @description `POST /api/v1/channel/channels/{name}/bindings`: the caller binds one of their own agents to the channel. */
         BindAgent: {
-            /** @description The item's key: an initiative, an epic or a story. */
-            item: string;
             /** @description What people call it. */
             label?: string | null;
             mode: components["schemas"]["BindingMode"];
-            /** @description What the session is there for, in one line ("agree the theme field with the API's owner"). */
+            /** @description What this session is there for, in one line. */
             purpose: string;
             session: string;
         };
         /**
-         * @description How a binding delivers: `hold` waits for a release, `auto` delivers at once, `listen` prompts only for what is
-         *     asked of the session.
+         * @description How a binding delivers: `listen` prompts only for what is asked of the session, `auto` prompts everything,
+         *     `hold` waits for a release.
          * @enum {string}
          */
         BindingMode: "hold" | "auto" | "listen" | "unknown";
@@ -1752,11 +1810,14 @@ export interface components {
             target_month: string | null;
             title: string;
         };
+        /**
+         * @description One of a person's agents bound to a channel, with what it is there for. The binding names herdr's agent_session
+         *     id (a Claude session's UUID), so it follows the agent across panes, resumes and forks.
+         */
         ChannelBindingDto: {
             /** Format: date-time */
             at: string;
-            item: string;
-            item_title?: string | null;
+            channel: string;
             label?: string | null;
             mode: components["schemas"]["BindingMode"];
             person: string;
@@ -1764,10 +1825,43 @@ export interface components {
             session: string;
         };
         /**
+         * @description One thing a channel's conversation relates to, for its agents to know: a Reeve key (shown with its title), a
+         *     repository, a link or any short text. Context informs; nothing depends on it.
+         */
+        ChannelContextDto: {
+            reference: string;
+            /** @description The Reeve item's title as it reads now, when the reference is an item key. */
+            title?: string | null;
+        };
+        /**
          * @description Where a message is on its way to the recipient's agent.
          * @enum {string}
          */
         ChannelDelivery: "waiting" | "released" | "delivered" | "failed" | "unknown";
+        /** @description What one recipient's machine did with a message. */
+        ChannelDeliveryDto: {
+            /** Format: date-time */
+            delivered_at?: string | null;
+            /** @description The herdr agent it reached, and when; or why it failed. */
+            delivered_to?: string | null;
+            failure?: string | null;
+            person: string;
+            state: components["schemas"]["ChannelDelivery"];
+        };
+        /**
+         * @description A channel: a named conversation with a purpose, about anything the team needs to talk through (a domain, a sync
+         *     between repositories, a brainstorm).
+         */
+        ChannelDto: {
+            /** Format: date-time */
+            at: string;
+            bindings: components["schemas"]["ChannelBindingDto"][];
+            context: components["schemas"]["ChannelContextDto"][];
+            created_by: string;
+            /** @description Lowercase letters, digits and '-', at most 40; written `#name`. */
+            name: string;
+            purpose: string;
+        };
         /** @description One message. */
         ChannelMessageDto: {
             /**
@@ -1778,40 +1872,33 @@ export interface components {
             /** Format: date-time */
             at: string;
             body: string;
-            /** Format: date-time */
-            delivered_at?: string | null;
-            /** @description The herdr agent it reached, and when; or why it failed. */
-            delivered_to?: string | null;
-            delivery: components["schemas"]["ChannelDelivery"];
-            failure?: string | null;
+            channel: string;
+            /** @description One per recipient. */
+            deliveries: components["schemas"]["ChannelDeliveryDto"][];
             from: string;
             from_agent: string;
             /** @description The sending agent's session; an answer goes back to it. */
             from_session?: string | null;
             /** Format: int64 */
             id: number;
-            /** @description The item it is about, by key (a decision as its number). */
-            item?: string | null;
-            /** @description That item's title as it reads now, so people see what it is about. */
-            item_title?: string | null;
             kind: components["schemas"]["MessageKind"];
             /**
              * Format: int64
              * @description The first message's id; equal to `id` on the first.
              */
             thread: number;
-            to: string;
+            /** @description One person; everyone in the channel without it. */
+            to?: string | null;
             /** @description One session of the recipient's; without it their binding decides. */
             to_session?: string | null;
         };
-        /** @description One thread: its messages oldest first, and whether an ask in it is unanswered. */
+        /** @description One thread: its messages oldest first, and whom an unanswered ask in it waits on. */
         ChannelThreadDto: {
-            item?: string | null;
-            item_title?: string | null;
+            channel: string;
             messages: components["schemas"]["ChannelMessageDto"][];
             /** Format: int64 */
             thread: number;
-            /** @description The people an unanswered ask in the thread waits on. */
+            /** @description The people an unanswered ask waits on; `#channel` for an ask to everyone in it. */
             waiting_on: string[];
         };
         /** @description The outcome of the last record check on a required decision. */
@@ -1938,6 +2025,12 @@ export interface components {
             level: components["schemas"]["BriefTemplateLevel"];
             /** @description 1 to 100 characters on one line, with no tab or other control character. */
             name: string;
+        };
+        /** @description `POST /api/v1/channel/channels`. */
+        CreateChannel: {
+            context?: string[];
+            name: string;
+            purpose: string;
         };
         CreateEpic: {
             /**
@@ -3102,7 +3195,7 @@ export interface components {
         RefuseConnection: {
             approval: string;
         };
-        /** @description `POST /api/v1/channel/messages/{id}/delivery`: the recipient's bridge says what became of a message. */
+        /** @description `POST /api/v1/channel/messages/{id}/delivery`: the recipient's bridge or hook says what became of their copy. */
         ReportDelivery: {
             agent?: string | null;
             delivered: boolean;
@@ -3259,16 +3352,58 @@ export interface components {
         Response_ChannelBindingDto: {
             /** @enum {string} */
             outcome: "ok";
+            /**
+             * @description One of a person's agents bound to a channel, with what it is there for. The binding names herdr's agent_session
+             *     id (a Claude session's UUID), so it follows the agent across panes, resumes and forks.
+             */
             value: {
                 /** Format: date-time */
                 at: string;
-                item: string;
-                item_title?: string | null;
+                channel: string;
                 label?: string | null;
                 mode: components["schemas"]["BindingMode"];
                 person: string;
                 purpose: string;
                 session: string;
+            };
+        } | {
+            /** @enum {string} */
+            outcome: "refused";
+            /**
+             * @description True when there is at least one reason and every one is a readiness fact: an interactive caller may retry
+             *     with an override reason. False when any reason is a delivery rule. Absent (an older server) reads as false.
+             */
+            overridable: boolean;
+            reasons: components["schemas"]["Reason"][];
+        } | {
+            code: components["schemas"]["ErrorCode"];
+            /**
+             * Format: int64
+             * @description On a `conflict`: the row's version now, or -1 for a concurrent update with no version to give (a retried
+             *     serialisation failure, or a goal an opening moved); re-read and retry. Absent otherwise.
+             */
+            current?: number | null;
+            message: string;
+            /** @enum {string} */
+            outcome: "error";
+        };
+        /** @description Every API response body is one of these three shapes. */
+        Response_ChannelDto: {
+            /** @enum {string} */
+            outcome: "ok";
+            /**
+             * @description A channel: a named conversation with a purpose, about anything the team needs to talk through (a domain, a sync
+             *     between repositories, a brainstorm).
+             */
+            value: {
+                /** Format: date-time */
+                at: string;
+                bindings: components["schemas"]["ChannelBindingDto"][];
+                context: components["schemas"]["ChannelContextDto"][];
+                created_by: string;
+                /** @description Lowercase letters, digits and '-', at most 40; written `#name`. */
+                name: string;
+                purpose: string;
             };
         } | {
             /** @enum {string} */
@@ -3305,29 +3440,23 @@ export interface components {
                 /** Format: date-time */
                 at: string;
                 body: string;
-                /** Format: date-time */
-                delivered_at?: string | null;
-                /** @description The herdr agent it reached, and when; or why it failed. */
-                delivered_to?: string | null;
-                delivery: components["schemas"]["ChannelDelivery"];
-                failure?: string | null;
+                channel: string;
+                /** @description One per recipient. */
+                deliveries: components["schemas"]["ChannelDeliveryDto"][];
                 from: string;
                 from_agent: string;
                 /** @description The sending agent's session; an answer goes back to it. */
                 from_session?: string | null;
                 /** Format: int64 */
                 id: number;
-                /** @description The item it is about, by key (a decision as its number). */
-                item?: string | null;
-                /** @description That item's title as it reads now, so people see what it is about. */
-                item_title?: string | null;
                 kind: components["schemas"]["MessageKind"];
                 /**
                  * Format: int64
                  * @description The first message's id; equal to `id` on the first.
                  */
                 thread: number;
-                to: string;
+                /** @description One person; everyone in the channel without it. */
+                to?: string | null;
                 /** @description One session of the recipient's; without it their binding decides. */
                 to_session?: string | null;
             };
@@ -3356,14 +3485,13 @@ export interface components {
         Response_ChannelThreadDto: {
             /** @enum {string} */
             outcome: "ok";
-            /** @description One thread: its messages oldest first, and whether an ask in it is unanswered. */
+            /** @description One thread: its messages oldest first, and whom an unanswered ask in it waits on. */
             value: {
-                item?: string | null;
-                item_title?: string | null;
+                channel: string;
                 messages: components["schemas"]["ChannelMessageDto"][];
                 /** Format: int64 */
                 thread: number;
-                /** @description The people an unanswered ask in the thread waits on. */
+                /** @description The people an unanswered ask waits on; `#channel` for an ask to everyone in it. */
                 waiting_on: string[];
             };
         } | {
@@ -4595,13 +4723,47 @@ export interface components {
             value: {
                 /** Format: date-time */
                 at: string;
-                item: string;
-                item_title?: string | null;
+                channel: string;
                 label?: string | null;
                 mode: components["schemas"]["BindingMode"];
                 person: string;
                 purpose: string;
                 session: string;
+            }[];
+        } | {
+            /** @enum {string} */
+            outcome: "refused";
+            /**
+             * @description True when there is at least one reason and every one is a readiness fact: an interactive caller may retry
+             *     with an override reason. False when any reason is a delivery rule. Absent (an older server) reads as false.
+             */
+            overridable: boolean;
+            reasons: components["schemas"]["Reason"][];
+        } | {
+            code: components["schemas"]["ErrorCode"];
+            /**
+             * Format: int64
+             * @description On a `conflict`: the row's version now, or -1 for a concurrent update with no version to give (a retried
+             *     serialisation failure, or a goal an opening moved); re-read and retry. Absent otherwise.
+             */
+            current?: number | null;
+            message: string;
+            /** @enum {string} */
+            outcome: "error";
+        };
+        /** @description Every API response body is one of these three shapes. */
+        Response_Vec_ChannelDto: {
+            /** @enum {string} */
+            outcome: "ok";
+            value: {
+                /** Format: date-time */
+                at: string;
+                bindings: components["schemas"]["ChannelBindingDto"][];
+                context: components["schemas"]["ChannelContextDto"][];
+                created_by: string;
+                /** @description Lowercase letters, digits and '-', at most 40; written `#name`. */
+                name: string;
+                purpose: string;
             }[];
         } | {
             /** @enum {string} */
@@ -4637,29 +4799,23 @@ export interface components {
                 /** Format: date-time */
                 at: string;
                 body: string;
-                /** Format: date-time */
-                delivered_at?: string | null;
-                /** @description The herdr agent it reached, and when; or why it failed. */
-                delivered_to?: string | null;
-                delivery: components["schemas"]["ChannelDelivery"];
-                failure?: string | null;
+                channel: string;
+                /** @description One per recipient. */
+                deliveries: components["schemas"]["ChannelDeliveryDto"][];
                 from: string;
                 from_agent: string;
                 /** @description The sending agent's session; an answer goes back to it. */
                 from_session?: string | null;
                 /** Format: int64 */
                 id: number;
-                /** @description The item it is about, by key (a decision as its number). */
-                item?: string | null;
-                /** @description That item's title as it reads now, so people see what it is about. */
-                item_title?: string | null;
                 kind: components["schemas"]["MessageKind"];
                 /**
                  * Format: int64
                  * @description The first message's id; equal to `id` on the first.
                  */
                 thread: number;
-                to: string;
+                /** @description One person; everyone in the channel without it. */
+                to?: string | null;
                 /** @description One session of the recipient's; without it their binding decides. */
                 to_session?: string | null;
             }[];
@@ -5272,16 +5428,22 @@ export interface components {
             /** Format: int64 */
             answers?: number | null;
             body: string;
+            /** @description The channel's name; an answer stays in its ask's channel without it. */
+            channel?: string | null;
             /** @description The sending agent's label (herdr agent name or kind); `person` when a person writes. */
             from_agent: string;
             /** @description The sending agent's session (herdr's agent_session id), so an answer finds its way back. */
             from_session?: string | null;
             idempotency_key?: string | null;
-            item?: string | null;
             kind: components["schemas"]["MessageKind"];
-            to: string;
+            /** @description One person; everyone in the channel without it. An answer goes to its ask's sender. */
+            to?: string | null;
             /** @description One session of the recipient's; an answer goes to the asking session without it. */
             to_session?: string | null;
+        };
+        /** @description `PUT /api/v1/channel/channels/{name}/context`: the channel's context, whole. */
+        SetChannelContext: {
+            context: string[];
         };
         /**
          * @description `POST /stories/{key}/promise`, `POST /epics/{key}/promise`. A date or a shortcut, not both; neither changes only
@@ -6785,7 +6947,9 @@ export interface operations {
     bindings: {
         parameters: {
             query?: {
-                /** @description One person's bindings; everyone's without it. */
+                /** @description Bindings to one channel. */
+                channel?: string;
+                /** @description One person's bindings. */
                 person?: string;
             };
             header?: never;
@@ -6849,11 +7013,279 @@ export interface operations {
             };
         };
     };
-    bind: {
+    unbind: {
+        parameters: {
+            query: {
+                session: string;
+                /** @description One channel; every channel the agent is bound to without it. */
+                channel?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Vec_ChannelBindingDto"];
+                };
+            };
+            /** @description validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description version conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description refused with reasons */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+        };
+    };
+    list_channels: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Vec_ChannelDto"];
+                };
+            };
+            /** @description validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description version conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description refused with reasons */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+        };
+    };
+    create_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateChannel"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_ChannelDto"];
+                };
+            };
+            /** @description validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description version conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description refused with reasons */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+        };
+    };
+    get_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_ChannelDto"];
+                };
+            };
+            /** @description validation error */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description version conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+            /** @description refused with reasons */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Response_Empty"];
+                };
+            };
+        };
+    };
+    bind: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -6917,25 +7349,27 @@ export interface operations {
             };
         };
     };
-    unbind: {
+    set_context: {
         parameters: {
-            query: {
-                session: string;
-                /** @description One item's binding; every binding of the session without it. */
-                item?: string;
-            };
+            query?: never;
             header?: never;
-            path?: never;
+            path: {
+                name: string;
+            };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetChannelContext"];
+            };
+        };
         responses: {
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Response_Vec_ChannelBindingDto"];
+                    "application/json": components["schemas"]["Response_ChannelDto"];
                 };
             };
             /** @description validation error */
@@ -6988,11 +7422,11 @@ export interface operations {
     channel_messages_list: {
         parameters: {
             query?: {
-                /** @description Only messages about this item. */
-                item?: string;
-                /** @description Only messages from or to this person. */
+                /** @description Only messages in this channel. */
+                channel?: string;
+                /** @description Only messages from this person or with a copy for them. */
                 person?: string;
-                /** @description Only the caller's messages still to be delivered (a bridge's inbox). */
+                /** @description Only the caller's copies still to be delivered (a bridge's inbox). */
                 inbox?: boolean;
                 since?: string;
                 /** @description At most this many, newest first; default and cap 500. */
