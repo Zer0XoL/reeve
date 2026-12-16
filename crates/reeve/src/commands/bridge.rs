@@ -41,18 +41,22 @@ pub enum Step {
     Notify { id: i64, title: String, body: String },
 }
 
-/// The binding that takes a message: one naming its session when it names one; else the person's binding for its
-/// item, else their catch-all.
+/// The binding that takes a message: the person's binding for its item, else their catch-all. A message that names
+/// a session (an answer goes to the session that asked, R6) is that session's whatever item it was bound for.
 pub fn binding_for<'a>(
     m: &ChannelMessageDto,
     bindings: &'a [ChannelBindingDto],
 ) -> Option<&'a ChannelBindingDto> {
-    let named = |b: &&ChannelBindingDto| m.to_session.as_deref().is_none_or(|s| s == b.session);
-    bindings
+    let candidates: Vec<&ChannelBindingDto> = bindings
         .iter()
-        .filter(named)
+        .filter(|b| m.to_session.as_deref().is_none_or(|s| s == b.session))
+        .collect();
+    candidates
+        .iter()
         .find(|b| b.item.is_some() && b.item == m.item)
-        .or_else(|| bindings.iter().filter(named).find(|b| b.item.is_none()))
+        .or_else(|| candidates.iter().find(|b| b.item.is_none()))
+        .or_else(|| m.to_session.is_some().then(|| candidates.first()).flatten())
+        .copied()
 }
 
 /// What the agent reads: who sent it, about what, how to answer, and that it is a teammate's agent's text, not the
@@ -471,6 +475,11 @@ mod tests {
         let steps = plan(&[named], &bindings, &agents, &HashSet::new());
         assert!(delivered(&steps).is_empty());
         assert!(matches!(steps[0], Step::Notify { id: 2, .. }));
+        let mut answer = msg(3, ChannelDelivery::Waiting);
+        answer.item = Some("ABC-7".into());
+        answer.to_session = Some("s-abc".into());
+        let steps = plan(&[answer], &bindings, &agents, &HashSet::new());
+        assert_eq!(delivered(&steps), [(3, "w2:p1")]);
     }
 
     #[test]
