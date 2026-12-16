@@ -31,12 +31,16 @@ pub enum ChannelDelivery {
     Unknown,
 }
 
-/// How a binding delivers: `hold` waits for a release, `auto` delivers at once.
+/// How a binding delivers: `hold` waits for a release, `auto` delivers at once, `listen` prompts only for what is
+/// asked of the session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BindingMode {
     Hold,
     Auto,
+    /// Nothing is prompted but an ask to the person or an answer to the session; the rest waits until the agent
+    /// reads it, at its next turn or when it looks.
+    Listen,
     #[serde(other)]
     Unknown,
 }

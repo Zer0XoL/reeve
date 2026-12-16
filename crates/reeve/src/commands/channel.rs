@@ -17,6 +17,15 @@ pub enum Kind {
 pub enum Mode {
     Hold,
     Auto,
+    Listen,
+}
+
+fn binding_mode(m: Mode) -> BindingMode {
+    match m {
+        Mode::Hold => BindingMode::Hold,
+        Mode::Auto => BindingMode::Auto,
+        Mode::Listen => BindingMode::Listen,
+    }
 }
 
 #[derive(Subcommand)]
@@ -68,8 +77,9 @@ pub enum Channel {
         /// What this session is there for, in one line ("agree the theme field with the API's owner").
         #[arg(long)]
         purpose: String,
-        /// auto delivers at once; hold waits for your release (reeve channel release).
-        #[arg(long, value_enum, default_value = "auto")]
+        /// listen wakes this session only for a question to you or an answer to it, and the rest waits until its agent
+        /// reads it; auto delivers everything at once; hold waits for your release (reeve channel release).
+        #[arg(long, value_enum, default_value = "listen")]
         mode: Mode,
         /// What people call it; the agent's herdr name by default.
         #[arg(long)]
@@ -96,7 +106,7 @@ pub enum Channel {
         /// What the session is there for, in one line.
         #[arg(long)]
         purpose: String,
-        /// hold waits for your release; auto delivers at once.
+        /// hold waits for your release; auto delivers at once; listen wakes only for what is asked of the session.
         #[arg(long, value_enum, default_value = "hold")]
         mode: Mode,
     },
@@ -131,7 +141,17 @@ pub enum Channel {
         /// herdr's socket, for a named herdr session; the pane's or the default session's without it.
         #[arg(long)]
         herdr_socket: Option<std::path::PathBuf>,
+        /// The most times one session is woken in an hour; then messages wait until you release them.
+        #[arg(long, default_value_t = 6, value_parser = clap::value_parser!(u32).range(1..))]
+        wakes_per_hour: u32,
+        /// Messages agents may send in a row in a thread before it waits for a person.
+        #[arg(long, default_value_t = 6, value_parser = clap::value_parser!(u32).range(2..))]
+        agents_in_a_row: u32,
     },
+    /// For a Claude Code UserPromptSubmit hook: adds what waits for this session under listen, which nothing
+    /// prompted, as context to the agent's turn, and reports it delivered. Reads the hook's JSON on standard input;
+    /// prints nothing when nothing waits, and never fails the turn.
+    Hook,
 }
 
 fn refuse<T>(message: &str) -> Outcome<T> {
@@ -223,7 +243,11 @@ pub fn thread_text(t: &ChannelThreadDto) -> String {
 }
 
 fn mode_word(m: BindingMode) -> &'static str {
-    if m == BindingMode::Auto { "auto" } else { "hold" }
+    match m {
+        BindingMode::Auto => "auto",
+        BindingMode::Listen => "listen",
+        _ => "hold",
+    }
 }
 
 /// `person session (label) item title mode`, then its purpose.
@@ -242,11 +266,25 @@ pub fn binding_row(b: &ChannelBindingDto) -> String {
 /// What joining answers: the binding, who else is on the item, how to reach them, and whether the bridge runs.
 pub fn joined_text(b: &ChannelBindingDto, others: &[ChannelBindingDto], bridge_runs: bool) -> String {
     let item = item_text(&b.item, b.item_title.as_deref());
+    let reach = match b.mode {
+        BindingMode::Listen => format!(
+            "Questions to you about {} and answers to what you ask wake this session; anything else waits until you \
+             read it (reeve channel ls --inbox), or your next turn shows it if the hook runs.",
+            line(&b.item)
+        ),
+        BindingMode::Auto => format!(
+            "Every message to you about {} and every answer to what you ask is prompted here.",
+            line(&b.item)
+        ),
+        _ => format!(
+            "Messages to you about {} wait for your release (reeve channel release <id>).",
+            line(&b.item)
+        ),
+    };
     let mut out = format!(
-        "Joined {item} ({}): {}\nMessages to you about {} and answers to what you ask come to this session.",
+        "Joined {item} ({}): {}\n{reach}",
         mode_word(b.mode),
-        line(&b.purpose),
-        line(&b.item)
+        line(&b.purpose)
     );
     let others: Vec<&ChannelBindingDto> = others.iter().filter(|o| o.person != b.person).collect();
     if others.is_empty() {
@@ -337,10 +375,7 @@ pub async fn run(c: &Client, cmd: Channel, json: bool) -> anyhow::Result<i32> {
                 label: label.or(Some(name)),
                 item,
                 purpose,
-                mode: match mode {
-                    Mode::Hold => BindingMode::Hold,
-                    Mode::Auto => BindingMode::Auto,
-                },
+                mode: binding_mode(mode),
             };
             let bound = match c.post::<ChannelBindingDto>("/channel/bindings", serde_json::to_value(body)?).await? {
                 Outcome::Ok(b) => b,
@@ -388,10 +423,7 @@ pub async fn run(c: &Client, cmd: Channel, json: bool) -> anyhow::Result<i32> {
                 label,
                 item,
                 purpose,
-                mode: match mode {
-                    Mode::Hold => BindingMode::Hold,
-                    Mode::Auto => BindingMode::Auto,
-                },
+                mode: binding_mode(mode),
             };
             let bound = c.post::<ChannelBindingDto>("/channel/bindings", serde_json::to_value(body)?).await?;
             Ok(finish(bound, json, |b| format!("Bound {}", binding_row(b))))
@@ -429,9 +461,14 @@ pub async fn run(c: &Client, cmd: Channel, json: bool) -> anyhow::Result<i32> {
             let listed = c.get_query::<Vec<ChannelBindingDto>>("/channel/bindings", &q).await?;
             Ok(finish(listed, json, |l| rows(l, "No bindings.", binding_row)))
         }
-        Channel::Bridge { every, once, herdr_socket } => {
-            super::bridge::run(c, every, once, herdr_socket, json).await
+        Channel::Bridge { every, once, herdr_socket, wakes_per_hour, agents_in_a_row } => {
+            let budget = super::bridge::Budget {
+                wakes_per_hour: wakes_per_hour as usize,
+                agents_in_a_row: agents_in_a_row as usize,
+            };
+            super::bridge::run(c, every, once, herdr_socket, budget, json).await
         }
+        Channel::Hook => super::bridge::hook(c).await,
         Channel::Release { id } => {
             let released = c
                 .post::<ChannelMessageDto>(&format!("/channel/messages/{id}/release"), serde_json::json!({}))
@@ -501,7 +538,7 @@ mod tests {
             item: "ABC-4".into(),
             item_title: Some("Preferences API: theme field".into()),
             purpose: purpose.into(),
-            mode: BindingMode::Auto,
+            mode: BindingMode::Listen,
             at: chrono::Utc.with_ymd_and_hms(2026, 12, 16, 12, 0, 0).unwrap(),
         }
     }
@@ -511,7 +548,7 @@ mod tests {
         let me = bound("ada@example.com", "ada", "agree the theme field");
         let bo = bound("bo@example.com", "bo", "own the API's shape");
         let text = joined_text(&me, &[me.clone(), bo], true);
-        assert!(text.starts_with("Joined ABC-4 Preferences API: theme field (auto): agree the theme field\n"));
+        assert!(text.starts_with("Joined ABC-4 Preferences API: theme field (listen): agree the theme field\nQuestions to you about ABC-4"));
         assert!(text.contains("Also on it:\n  bo@example.com (bo): own the API's shape"));
         assert!(!text.contains("ada@example.com (ada):"), "not yourself");
         assert!(text.contains("reeve channel send --to <email> --item ABC-4 --kind ask"));
@@ -524,7 +561,7 @@ mod tests {
     #[test]
     fn a_binding_row_shows_the_items_title_and_its_purpose() {
         let row = binding_row(&bound("bo@example.com", "bo", "own the API's shape\u{1b}[2J"));
-        assert!(row.starts_with("bo@example.com s-bo (bo) ABC-4 Preferences API: theme field auto\n    own the API's shape"));
+        assert!(row.starts_with("bo@example.com s-bo (bo) ABC-4 Preferences API: theme field listen\n    own the API's shape"));
         assert!(!row.contains('\u{1b}'));
     }
 }

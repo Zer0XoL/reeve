@@ -190,7 +190,7 @@ pub fn report_delivery(
     }
     match (message.delivery, binding) {
         (ChannelDelivery::Released, _) => Ok(()),
-        (ChannelDelivery::Waiting, Some(BindingMode::Auto)) => Ok(()),
+        (ChannelDelivery::Waiting, Some(BindingMode::Auto | BindingMode::Listen)) => Ok(()),
         (ChannelDelivery::Waiting, _) => Err(Refusal::WrongState("held", "delivered")),
         (state, _) => Err(Refusal::WrongState(state_word(state), "delivered")),
     }
@@ -356,6 +356,7 @@ mod tests {
         assert!(report_delivery(&m, "bo@example.com", Some(BindingMode::Hold)).is_err());
         assert!(report_delivery(&m, "bo@example.com", None).is_err());
         assert_eq!(report_delivery(&m, "bo@example.com", Some(BindingMode::Auto)), Ok(()));
+        assert_eq!(report_delivery(&m, "bo@example.com", Some(BindingMode::Listen)), Ok(()));
         m.delivery = ChannelDelivery::Released;
         assert_eq!(report_delivery(&m, "bo@example.com", None), Ok(()));
         m.delivery = ChannelDelivery::Failed;

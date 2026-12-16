@@ -42,6 +42,7 @@ fn mode(s: &str) -> BindingMode {
     match s {
         "hold" => BindingMode::Hold,
         "auto" => BindingMode::Auto,
+        "listen" => BindingMode::Listen,
         _ => BindingMode::Unknown,
     }
 }
@@ -49,6 +50,7 @@ fn mode(s: &str) -> BindingMode {
 pub(crate) fn mode_word(m: BindingMode) -> &'static str {
     match m {
         BindingMode::Auto => "auto",
+        BindingMode::Listen => "listen",
         _ => "hold",
     }
 }

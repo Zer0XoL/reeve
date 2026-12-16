@@ -418,10 +418,11 @@
         "type": "object"
       },
       "BindingMode": {
-        "description": "How a binding delivers: `hold` waits for a release, `auto` delivers at once.",
+        "description": "How a binding delivers: `hold` waits for a release, `auto` delivers at once, `listen` prompts only for what is\nasked of the session.",
         "enum": [
           "hold",
           "auto",
+          "listen",
           "unknown"
         ],
         "type": "string"

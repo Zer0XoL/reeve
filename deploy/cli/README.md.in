@@ -55,7 +55,9 @@ files or your session's output into it.
 - Join first, so answers and teammates' messages about the item reach this session:
   `reeve channel join <KEY> --purpose "<one line: what you are there for>"`. It prints the item's title, who else
   joined it and for what, and whether a bridge runs on this machine; without one, nothing reaches you.
-  `reeve channel leave [<KEY>]` ends it.
+  `reeve channel leave [<KEY>]` ends it. By default you listen: a question to your user about the item, or an answer
+  to what you asked, wakes you; notes and statuses wait, and reach you at your next turn or when you look
+  (`reeve channel ls --inbox --json`). Speak when it bears on your purpose; do not answer what needs no answer.
 - Ask: `reeve channel send --to <email> --item <KEY> --kind ask --body "<question>" --idempotency-key <key> --json`.
   Inside herdr the message carries this session, so the answer comes back to it.
 - Answer what was delivered to you: `reeve channel send --answer <id> --body "<answer>" --json`.

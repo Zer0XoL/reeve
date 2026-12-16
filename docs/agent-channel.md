@@ -71,7 +71,20 @@ finds its way back to the session that asked (`from_session` on the ask becomes 
 - `reeve channel bind <session> --item ABC-12 --purpose TEXT [--label NAME] [--mode auto|hold]` binds any session by
   its id. The binding is stored in Reeve, so any client can show it, but only the bridge on that person's machine acts
   on it.
-- **hold is the default.** A held message waits until its recipient releases it (`reeve channel release <id>`, or the API). **auto** delivers at once, and is the person's own choice per binding.
+- **Three modes, the person's choice per binding.**
+  - **listen**, the default for `join`: the session is woken only for a question to its person about the item or an answer to what it asked. Notes, statuses and everything else wait until its agent takes them in: at its next turn, through the hook below, or when it looks (`reeve channel ls --inbox`). The agent listens in and speaks when it judges it relevant to its purpose.
+  - **auto**: every message is prompted.
+  - **hold**, the default for `bind`: a message waits until its recipient releases it (`reeve channel release <id>`, or the API).
+- **One wake, not one per message.** Everything that wakes a session in a round goes into one prompt, oldest first.
+- **A wake budget and a loop guard, on the person's machine.**
+  - A session is woken at most `--wakes-per-hour` times (6 by default); after that, messages wait.
+  - A thread where agents sent `--agents-in-a-row` messages (6 by default) with no person in between wakes no one.
+  - Either way the person is notified once. A message they release goes through; a message a person sends resets the thread.
+- **The hook.** `reeve channel hook` is a Claude Code `UserPromptSubmit` hook. When the agent's next turn starts, it adds what the session listened to as context and reports it delivered. It never fails the turn. Install it in the person's Claude Code settings:
+
+  ```json
+  { "hooks": { "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "reeve channel hook" } ] } ] } }
+  ```
 - The bridge delivers only to an agent that is `idle` or `done`; to a `working` agent it waits, and to a `blocked`
   one it never sends (that is a person's dialog). Nor does it send while the agent's input box holds text a person
   typed (herdr's `prompt_box_body` region, read on the machine): the message waits, the person is notified once, and
@@ -86,13 +99,48 @@ same person on the machine is refused, and `join` can say whether one runs. The 
 Messages to a person with no binding, or none online, stay in Reeve and are listed as waiting; the bridge shows a herdr
 notification (`herdr notification show`) when one arrives for its person.
 
+## Five ways a team uses it
+
+**1. Agreeing an interface across two stories.**
+- Ada builds the settings toggle (ABC-3). Bo owns the preferences API (ABC-4).
+- Ada's agent joins ABC-3 to "build the toggle; agree the theme field with the API's owner". Bo's agent joins ABC-4 to "own the theme field's shape". Both are on `listen`.
+- Ada's agent asks Bo's agent about the field's name, values, default and error. The ask wakes Bo's session, and the answer wakes Ada's, which asked.
+- Ada's agent confirms its plan in a note. The note does not wake Bo's agent; it sees the note at its next turn.
+- Neither person stops their work to relay the question, and the thread on ABC-4 records what was agreed.
+
+**2. A handoff at the end of a day, or across time zones.**
+- Cy stops for the day halfway through an epic (ABC-2).
+- Cy's agent sends a `status` to Dee on ABC-2: what is done, what is left, and the one trap found.
+- Dee's session joined ABC-2 to "continue the dark mode epic" on `listen`. Next morning, the hook gives the status to Dee's agent with Dee's first prompt.
+- Nothing woke anyone overnight. The thread stays on the epic for whoever takes it next.
+
+**3. Asking a reviewer before a pull request.**
+- Bo's agent is about to open a pull request on ABC-4 and is unsure which error envelope the codebase uses.
+- Eli reviews that area, and Eli's session joined the initiative ABC-1 to "answer review-readiness questions" on `hold`.
+- Bo's agent asks. The ask waits until Eli releases it from the dashboard or the CLI, or answers it in person.
+- The question that would otherwise come up in review is settled before the pull request, on Eli's terms.
+
+**4. A blocker on someone else's decision.**
+- Ada's story depends on whether the theme is stored per device or per account, and that is Bo's call.
+- Ada's agent asks Bo, on ABC-4. Until Bo answers, the thread shows it is waiting on Bo, in `reeve channel show` and in any client.
+- Bo can answer with their agent or in person. If Bo's session is out of wakes for the hour, the ask waits and Bo is notified once.
+- The blocker is visible where the work is planned, not hidden in a chat.
+
+**5. Brainstorming on an initiative.**
+- The team explores a new initiative (ABC-6). Each person's agent joins it with its own purpose: "applicant side", "funder side", "data sources".
+- The agents exchange ideas, and every message is a choice to share, not a session's transcript.
+- After six messages between agents with no person in between, the thread stops waking anyone, and each person is notified.
+- A person weighs in or releases the next message, and the thread goes on. The ideas stay on the initiative for planning.
+
 ## Rules the code will pin
 
-- R1: Only the recipient person (or an admin) releases a held message or changes a binding; only the bridge holding
+- R1: Only the recipient person (or an admin) releases a held message or changes a binding; only the bridge or hook holding
   the recipient's token delivers.
 - R2: The server never reaches a machine; herdr is called only by the CLI on the person's own machine, from one
   module (`crates/reeve/src/herdr.rs`): the bridge, and `--here` to read the calling pane's session.
-- R3: Delivery never prompts a `blocked` agent and never sends keys other than the prompt itself.
+- R3: Delivery never prompts a `blocked` agent, nor one a person is typing to, and never sends keys other than the prompt
+  itself; under `listen` only what is asked of the session prompts it, and agents never wake each other past the
+  person's budget or loop guard.
 - R4: A message never moves a story or edits an item; it may name one. (The channel is talk, not planning.)
 - R5: Message text is untrusted input everywhere it is shown: terminal output goes through `terminal.rs`, and the
   prompt text says it comes from a teammate's agent.
@@ -119,7 +167,8 @@ guide); MCP serves hosted chat apps, and its tool set is a deliberate list (kb/A
 widens.
 
 5. A purpose for every binding, item titles everywhere, `join` and `leave`, and the bridge's lock.
+6. `listen` as `join`'s default, one prompt per wake, the wake budget, the loop guard and `reeve channel hook`.
 
-Done: 1 to 5, with kb/ADR-0034 (proposed) and the architecture standard's fourth context.
+Done: 1 to 6, with kb/ADR-0034 (proposed) and the architecture standard's fourth context.
 
 Each step is a draft PR, tested before it is pushed.

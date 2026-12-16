@@ -1703,10 +1703,11 @@ export interface components {
             session: string;
         };
         /**
-         * @description How a binding delivers: `hold` waits for a release, `auto` delivers at once.
+         * @description How a binding delivers: `hold` waits for a release, `auto` delivers at once, `listen` prompts only for what is
+         *     asked of the session.
          * @enum {string}
          */
-        BindingMode: "hold" | "auto" | "unknown";
+        BindingMode: "hold" | "auto" | "listen" | "unknown";
         BlockEdge: {
             blocker: components["schemas"]["KeyRef"];
         };

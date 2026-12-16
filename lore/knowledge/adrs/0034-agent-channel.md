@@ -50,9 +50,9 @@ We propose a fourth context, `reeve-channel` (migrations 4xxx), that stores mess
 bridge in the CLI on each machine, because Reeve already holds ownership, sign-in and a streamed log (F1, F2), while
 herdr is local to one machine (F3).
 
-- **R1** Only a message's recipient (or an admin) MUST release it, and only the recipient's own token MUST report its delivery; a person MUST bind only their own sessions.
+- **R1** Only a message's recipient (or an admin) MUST release it, and only the recipient's own token, on their own machine (their bridge or their hook), MUST report its delivery; a person MUST bind only their own sessions.
 - **R2** The server MUST NOT reach any machine; herdr MUST be called only by the CLI on the person's own machine, from `crates/reeve/src/herdr.rs`.
-- **R3** A held message MUST NOT be delivered before its release unless the recipient's binding for it is `auto`; delivery MUST NOT prompt a `blocked` agent, nor one whose input box holds text a person typed.
+- **R3** A held message MUST NOT be delivered before its release unless the recipient's binding for it is `auto` or `listen`; under `listen` only a question to the person or an answer to the session MUST prompt it; delivery MUST NOT prompt a `blocked` agent, nor one whose input box holds text a person typed, nor wake a session past its person's wake budget or a thread past its loop guard without a person's release.
 - **R4** A message MUST NOT move a story or edit an item; it MAY name one.
 - **R5** Message text MUST be treated as untrusted wherever it is shown or delivered: terminal output goes through `terminal.rs`, and a delivered prompt says it comes from a teammate's agent.
 - **R6** A binding MUST name a session (herdr's `agent_session` id), not a pane, one item and a one-line purpose; there is no binding for everything. An answer MUST go to the session that asked unless it names another, whatever item that session joined for (F4).
