@@ -27,6 +27,9 @@ Two parts, each with one job:
    - Each wake reads the inbox from Reeve and decides from the current state, so a lost or repeated event changes
      nothing.
 
+The channel is optional: it is off unless the instance sets `[channel] enabled = true` in `reeve.toml`. Off, every
+`/api/v1/channel/*` route answers 404, and a team that does not use it needs neither herdr nor a bridge.
+
 ## Only what is sent
 
 The channel carries what someone chose to send, and nothing else. A session is never observed: no screen, no output,
@@ -191,8 +194,9 @@ notification (`notification.show`) once for each.
   asked.
 - R7: Only what someone chose to send leaves a machine (see *Only what is sent*); the bridge never reports a session's
   screen, output or state, or a person's agents.
+- R9: The channel is off unless the instance turns it on; off, its routes answer 404.
 
-kb/ADR-0034 records these as R1 to R8.
+kb/ADR-0034 records these as R1 to R9.
 
 ## Build order
 

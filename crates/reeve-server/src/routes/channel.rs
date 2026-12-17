@@ -18,6 +18,11 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 
 const MAX_LIST: i64 = 500;
 
+/// The channel is the instance's choice (`[channel] enabled`, kb/ADR-0034 R9): off, every route answers 404.
+fn gate(s: &AppState) -> Result<(), AppError> {
+    if s.config.channel.enabled { Ok(()) } else { Err(AppError::NotFound) }
+}
+
 fn ctx(c: &Caller) -> ChannelCtx {
     let acting = c.ctx();
     ChannelCtx {
@@ -123,6 +128,7 @@ async fn channel_dtos(s: &AppState, all: Vec<(ChannelInfo, Vec<Binding>)>) -> Re
 
 #[utoipa::path(get, path = "/channel/channels", responses((status = 200, body = Response<Vec<ChannelDto>>)))]
 async fn list_channels(State(s): State<AppState>, _c: Caller) -> Result<Json<Response<Vec<ChannelDto>>>, AppError> {
+    gate(&s)?;
     let all = s.channel.channels().await?;
     Ok(ok(channel_dtos(&s, all).await?))
 }
@@ -133,6 +139,7 @@ async fn create_channel(
     c: Caller,
     ApiJson(b): ApiJson<CreateChannel>,
 ) -> Result<Json<Response<ChannelDto>>, AppError> {
+    gate(&s)?;
     let made = s.channel.create(&ctx(&c), &b.name, &b.purpose, &b.context).await?;
     Ok(ok(channel_dtos(&s, vec![(made, Vec::new())]).await?.remove(0)))
 }
@@ -143,6 +150,7 @@ async fn get_channel(
     _c: Caller,
     ApiPath(name): ApiPath<String>,
 ) -> Result<Json<Response<ChannelDto>>, AppError> {
+    gate(&s)?;
     let found = s.channel.channel(&name).await?;
     Ok(ok(channel_dtos(&s, vec![found]).await?.remove(0)))
 }
@@ -154,6 +162,7 @@ async fn set_context(
     ApiPath(name): ApiPath<String>,
     ApiJson(b): ApiJson<SetChannelContext>,
 ) -> Result<Json<Response<ChannelDto>>, AppError> {
+    gate(&s)?;
     s.channel.set_context(&ctx(&c), &name, &b.context).await?;
     let found = s.channel.channel(&name).await?;
     Ok(ok(channel_dtos(&s, vec![found]).await?.remove(0)))
@@ -166,6 +175,7 @@ async fn bind(
     ApiPath(name): ApiPath<String>,
     ApiJson(b): ApiJson<BindAgent>,
 ) -> Result<Json<Response<ChannelBindingDto>>, AppError> {
+    gate(&s)?;
     let binding = Bind {
         session: &b.session,
         label: b.label.as_deref(),
@@ -191,6 +201,7 @@ async fn bindings(
     _c: Caller,
     ApiQuery(q): ApiQuery<BindingsQuery>,
 ) -> Result<Json<Response<Vec<ChannelBindingDto>>>, AppError> {
+    gate(&s)?;
     let all = s.channel.bindings(q.channel.as_deref(), q.person.as_deref()).await?;
     Ok(ok(binding_dtos(&s, all).await?))
 }
@@ -209,6 +220,7 @@ async fn unbind(
     c: Caller,
     ApiQuery(q): ApiQuery<UnbindQuery>,
 ) -> Result<Json<Response<Vec<ChannelBindingDto>>>, AppError> {
+    gate(&s)?;
     s.channel.unbind(&ctx(&c), &q.session, q.channel.as_deref()).await?;
     let mine = s.channel.bindings(None, Some(&c.0.email)).await?;
     Ok(ok(binding_dtos(&s, mine).await?))
@@ -220,6 +232,7 @@ async fn send(
     c: Caller,
     ApiJson(b): ApiJson<SendMessage>,
 ) -> Result<Json<Response<ChannelMessageDto>>, AppError> {
+    gate(&s)?;
     // A recipient nobody can sign in as would hold messages no one reads; an answer goes to its ask's sender, who was
     // checked when they sent it, and a message to everyone goes to the people bound to the channel.
     if b.answers.is_none()
@@ -272,6 +285,7 @@ async fn list(
     c: Caller,
     ApiQuery(q): ApiQuery<MessagesQuery>,
 ) -> Result<Json<Response<Vec<ChannelMessageDto>>>, AppError> {
+    gate(&s)?;
     let filter = MessageFilter {
         channel: None,
         person: q.person.as_deref().map(normalise_email),
@@ -289,6 +303,7 @@ async fn thread(
     _c: Caller,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Response<ChannelThreadDto>>, AppError> {
+    gate(&s)?;
     let (all, channel, waiting_on) = s.channel.thread(id).await?;
     let thread = all.first().ok_or(AppError::NotFound)?.thread;
     Ok(ok(ChannelThreadDto {
@@ -305,6 +320,7 @@ async fn release(
     c: Caller,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Response<ChannelMessageDto>>, AppError> {
+    gate(&s)?;
     let released = s.channel.release(&ctx(&c), id, None).await?;
     Ok(ok(one(&s, released).await?))
 }
@@ -316,6 +332,7 @@ async fn delivery(
     ApiPath(id): ApiPath<i64>,
     ApiJson(b): ApiJson<ReportDelivery>,
 ) -> Result<Json<Response<ChannelMessageDto>>, AppError> {
+    gate(&s)?;
     let message = s
         .channel
         .report_delivery(&ctx(&c), id, b.delivered, b.agent.as_deref(), b.failure.as_deref())

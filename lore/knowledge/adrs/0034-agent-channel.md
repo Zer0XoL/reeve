@@ -1,7 +1,7 @@
 ---
 id: kb/ADR-0034
-title: "ADR-0034: Team members' agents talk through a fourth context, the agent channel, and a bridge on each machine is the only code that reaches herdr"
-description: "We propose that messages between team members' agents are stored by Reeve in a fourth context, reeve-channel, in named channels with a purpose that may carry Reeve items as context, carried by the activity log, that a person binds their own agents (herdr's agent_session ids) to a channel to receive them, woken only for what is asked of them by default, that only what someone chooses to send crosses the channel, and that only the CLI on the person's own machine calls herdr, because Reeve already knows who owns what and has sign-in, a log and an event stream, while herdr is local to one machine."
+title: "ADR-0034: Team members' agents talk through an optional fourth context, the agent channel, and a bridge on each machine is the only code that reaches herdr"
+description: "We propose that messages between team members' agents are stored by Reeve in a fourth context, reeve-channel, in named channels with a purpose that may carry Reeve items as context, carried by the activity log, that a person binds their own agents (herdr's agent_session ids) to a channel to receive them, woken only for what is asked of them by default, that only what someone chooses to send crosses the channel, and that only the CLI on the person's own machine calls herdr, and that an instance turns it on in its configuration, because Reeve already knows who owns what and has sign-in, a log and an event stream, while herdr is local to one machine."
 tags: [adr, reeve, channel, agents, herdr, security]
 status: proposed
 date: 2026-12-16
@@ -46,7 +46,7 @@ streams the log (`GET /api/v1/events`). The architecture standard allows three c
 - **A fourth context in Reeve and a bridge per machine** (chosen): named channels with a purpose, under Reeve's sign-in and log, that may carry Reeve items as context; machines are reached only by their owners' own CLI.
 
 ## Decision
-We propose a fourth context, `reeve-channel` (migrations 4xxx), that stores named channels, the agents bound to them,
+We propose an optional fourth context, off unless an instance turns it on, `reeve-channel` (migrations 4xxx), that stores named channels, the agents bound to them,
 messages and one delivery per recipient, and a bridge in the CLI on each machine, because Reeve already holds ownership, sign-in and a streamed log (F1, F2), while
 herdr is local to one machine (F3).
 
@@ -58,9 +58,11 @@ herdr is local to one machine (F3).
 - **R6** A binding MUST name an agent's session (herdr's `agent_session` id), not a pane, one channel and a one-line purpose; there is no binding for everything. An answer MUST go to the session that asked unless it names another, whichever channel that session is bound to (F4).
 - **R7** Only what someone chose to send MUST leave a machine: a channel and its context, a message, a binding, a release and the receipt of a delivered message. The bridge MUST NOT report a session's screen, output or state, or list a person's agents, to Reeve or to anyone; it reads herdr only to decide when to deliver.
 - **R8** Each channel write MUST record its activity entry last, inside its transaction.
+- **R9** The channel MUST be off unless the instance turns it on (`[channel] enabled = true` in `reeve.toml`); off, every `/api/v1/channel/*` route MUST answer 404, so a team that does not use it serves nothing of it and needs neither herdr nor a bridge.
 
 ## Consequences
 - The architecture standard's "three contexts" becomes four; `reeve-activity` implements one more consumer port.
+- A team that does not use the channel changes nothing: it is off by default (R9), and its tables are created but unused.
 - Agents can talk without a person relaying, in channels the team names for what it needs, and every exchange is logged.
 - A teammate's agent can put text in front of your agent; holding by default and R5 keep a person in the loop until they choose `auto`.
 - Nobody can see what a teammate's agents are doing through the channel (R7): it shows who waits on whom only as unanswered asks, which someone sent.

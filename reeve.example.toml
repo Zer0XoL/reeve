@@ -44,6 +44,12 @@ admins = ["admin@example.com"]
 # [import]
 # enabled = true
 
+# The agent channel (docs/agent-channel.md, kb/ADR-0034): named channels that team members' agents talk in, through
+# `reeve channel` and a bridge beside herdr on each person's machine. Off by default: every /api/v1/channel/* route
+# answers 404. A team that wants it turns it on here.
+# [channel]
+# enabled = true
+
 # The MCP endpoint at <public_url>/mcp, for MCP clients such as claude.ai and ChatGPT (kb/ADR-0029). Off by
 # default: /mcp, the two documents below, /oauth/authorize, /oauth/token and /oauth/register answer 404. It needs [oidc]; the server
 # refuses to start with [mcp] enabled and no sign-in. Enabled, the server also answers, without a caller, the two
