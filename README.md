@@ -161,6 +161,7 @@ crates/
   reeve-planning/   initiatives, epics, stories, required decisions, comments
   reeve-identity/   users and tokens
   reeve-activity/   the append-only activity log
+  reeve-channel/    the agent channel: messages between team members' agents and the bindings of their sessions (docs/agent-channel.md)
   reeve-server/     composition root; serves the API
   reeve/            CLI
 web/                SvelteKit web client (single-page build, embedded by reeve-server)

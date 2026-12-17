@@ -64,6 +64,9 @@ pub struct ServerConfig {
     /// The MCP endpoint; off by default.
     #[serde(default)]
     pub mcp: McpConfig,
+    /// The agent channel; off by default.
+    #[serde(default)]
+    pub channel: ChannelConfig,
 }
 
 /// `[board]`: board-only settings.
@@ -150,6 +153,7 @@ impl std::fmt::Debug for ServerConfig {
             sprints,
             events,
             mcp,
+            channel,
         } = self;
         f.debug_struct("ServerConfig")
             .field("database_url", &redacted_database_url(database_url))
@@ -169,6 +173,7 @@ impl std::fmt::Debug for ServerConfig {
             .field("sprints", sprints)
             .field("events", events)
             .field("mcp", mcp)
+            .field("channel", channel)
             .finish()
     }
 }
@@ -201,6 +206,15 @@ fn redacted_database_url(raw: &str) -> String {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ImportConfig {
+    #[serde(default)]
+    pub enabled: bool,
+}
+
+/// `[channel]`: the agent channel (docs/agent-channel.md, kb/ADR-0034). Off (the default), every `/api/v1/channel/*`
+/// route answers 404, so an instance that does not use it serves nothing of it; its tables exist either way.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChannelConfig {
     #[serde(default)]
     pub enabled: bool,
 }
@@ -1173,6 +1187,9 @@ mod tests {
 
     #[test]
     fn mcp_is_off_by_default_and_needs_sign_in_to_be_turned_on() {
+        assert!(!cfg("").unwrap().channel.enabled);
+        assert!(cfg("[channel]\nenabled = true").unwrap().channel.enabled);
+        assert!(cfg("[channel]\nenabled = true\nother = 1").is_err());
         assert!(!cfg("").unwrap().mcp.enabled);
         assert!(!cfg("[mcp]\nenabled = false").unwrap().mcp.enabled);
         let e = cfg("[mcp]\nenabled = true").unwrap_err();

@@ -53,6 +53,8 @@ pub struct AppState {
     pub identity: IdentityConfig,
     pub access: Arc<dyn reeve_identity::AccessStore>,
     pub activity: Arc<dyn reeve_activity::ActivityStore>,
+    /// The agent channel (docs/agent-channel.md).
+    pub channel: reeve_channel::Channel,
     pub config: Arc<ServerConfig>,
     pub pool: PgPool,
     /// `None` when no `[oidc]` section is configured: browser sign-in is off, CLI tokens still work.
@@ -155,13 +157,14 @@ fn browse_base(raw: &str) -> Option<String> {
 }
 
 /// One strict migrator composed from the three crates' sets, so a migration deleted from any crate is detected
-/// (sqlx's `VersionMissing` check) instead of being hidden by `ignore_missing`. Versions are disjoint by crate (1xxx, 2xxx, 3xxx).
+/// (sqlx's `VersionMissing` check) instead of being hidden by `ignore_missing`. Versions are disjoint by crate (1xxx, 2xxx, 3xxx, 4xxx).
 pub fn composed_migrator() -> sqlx::migrate::Migrator {
     let mut all: Vec<sqlx::migrate::Migration> = Vec::new();
     for m in [
         reeve_planning::migrator(),
         reeve_identity::migrator(),
         reeve_activity::migrator(),
+        reeve_channel::migrator(),
     ] {
         all.extend(m.migrations.iter().cloned());
     }
@@ -276,6 +279,31 @@ pub(crate) fn handlers_for(
     }
 }
 
+/// The channel's port onto planning's items: the title of a Reeve key named in a channel's context.
+struct PlanningItems(Handlers);
+
+#[async_trait::async_trait]
+impl reeve_channel::ChannelItems for PlanningItems {
+    async fn names(&self, references: &[String]) -> Result<HashMap<String, reeve_channel::ItemName>, String> {
+        let parsed: Vec<(String, reeve_protocol::Key)> = references
+            .iter()
+            .filter_map(|r| r.trim().parse().ok().map(|key| (r.clone(), key)))
+            .collect();
+        if parsed.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let wanted: Vec<reeve_protocol::Key> = parsed.iter().map(|(_, key)| key.clone()).collect();
+        let titles = self.0.item_titles(&wanted).await.map_err(|e| e.to_string())?;
+        Ok(parsed
+            .into_iter()
+            .filter_map(|(given, key)| {
+                let title = titles.get(&key)?.clone();
+                Some((given, reeve_channel::ItemName { key: key.to_string(), title }))
+            })
+            .collect())
+    }
+}
+
 impl AppState {
     /// What `export_document` reads, from this state (cheap clones: a pool handle, `Arc`s and the identity lists).
     pub fn export_sources(&self) -> crate::export::ExportSources {
@@ -295,6 +323,7 @@ pub async fn build_state(config: ServerConfig, pool: PgPool) -> anyhow::Result<A
     let client_fetcher = build_client_fetcher(&config)?;
     let activity = reeve_activity::make_activity_store(pool.clone());
     let handlers = handlers_for(&config, pool.clone(), activity.clone());
+    let channel_items: Arc<dyn reeve_channel::ChannelItems> = Arc::new(PlanningItems(handlers.clone()));
     // A directory override is a development convenience; release builds serve the embedded files only.
     #[cfg(debug_assertions)]
     let assets = match std::env::var_os("REEVE_ASSETS_DIR") {
@@ -311,6 +340,11 @@ pub async fn build_state(config: ServerConfig, pool: PgPool) -> anyhow::Result<A
         identity: config.identity(),
         access: reeve_identity::make_access_store(pool.clone()),
         registered_clients: reeve_identity::make_registered_clients(pool.clone()),
+        channel: reeve_channel::Channel {
+            pool: pool.clone(),
+            activity: activity.clone(),
+            items: channel_items,
+        },
         activity,
         config: Arc::new(config),
         pool,
@@ -391,6 +425,7 @@ mod tests {
         assert!(range(reeve_planning::migrator(), 1000));
         assert!(range(reeve_identity::migrator(), 2000));
         assert!(range(reeve_activity::migrator(), 3000));
+        assert!(range(reeve_channel::migrator(), 4000));
     }
 
     /// Every browsable shape gives the same https base: no user, password, port, `.git` or trailing slash. Catches a

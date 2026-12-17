@@ -15,6 +15,8 @@ pub mod story;
 pub mod template;
 pub mod update;
 pub mod war_room;
+pub mod bridge;
+pub mod channel;
 use crate::client::{Client, Outcome};
 use crate::glyphs::Level;
 use clap::Subcommand;
@@ -107,6 +109,9 @@ pub enum Cmd {
     /// The war room: every urgent mark, fresh, stale and on done stories.
     #[command(subcommand)]
     WarRoom(war_room::WarRoom),
+    /// The agent channel: messages between team members' agents about items, bindings of your agent sessions.
+    #[command(subcommand)]
+    Channel(channel::Channel),
     /// The terminal board for your own work (uses your `reeve auth login`, never REEVE_TOKEN).
     Tui,
     /// Replace this executable with the build the server offers (older or newer), verified by SHA-256. Run it between
@@ -143,6 +148,7 @@ pub async fn run(cmd: Cmd, json: bool) -> anyhow::Result<i32> {
                 Cmd::Export(x) => export::run(&c, x, json).await,
                 Cmd::Import(x) => import::run(&c, x, json).await,
                 Cmd::WarRoom(x) => war_room::run(&c, x, json).await,
+                Cmd::Channel(x) => channel::run(&c, x, json).await,
                 Cmd::Auth(_) | Cmd::Tui | Cmd::Update(_) => unreachable!(),
             }
         }

@@ -7,6 +7,7 @@ mod client;
 mod commands;
 mod config;
 mod git;
+mod herdr;
 pub mod glyphs;
 #[cfg(test)]
 mod hostile;

@@ -8,6 +8,7 @@ license.workspace = true
 reeve-protocol.workspace = true
 reeve-planning.workspace = true
 reeve-identity.workspace = true
+reeve-channel.workspace = true
 sqlx.workspace = true
 serde_json.workspace = true
 chrono.workspace = true

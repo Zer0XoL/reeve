@@ -18,7 +18,7 @@ mod runtime;
 #[cfg(test)]
 mod scenarios;
 mod set_epic;
-mod sse;
+pub(crate) mod sse;
 mod term;
 mod urgent;
 mod view;
